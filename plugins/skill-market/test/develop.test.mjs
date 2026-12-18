@@ -6,10 +6,23 @@ import { catalog, fetchCatalog } from '../src/market.js'
 
 const preview = JSON.parse(readFileSync(new URL('../preview.json', import.meta.url)))
 const [brand] = catalog(preview)
+// Keep historical test inputs independent of later edits in plugins/brand.
 const cached = {}
-for (const path of Object.keys(brand.sources[brand.version].files)) {
-  const data = readFileSync(new URL('../../brand/' + path, import.meta.url))
-  cached[await hash(data)] = data.toString('base64')
+function manifest(version) {
+  return JSON.stringify({ name: brand.name, version, dsh: { bundle: { patch: './cordis.patch.yml' } } })
+}
+for (const version of ['0.1.3', '0.1.4']) {
+  const files = {}
+  for (const [path, text] of Object.entries({
+    'package.json': manifest(version),
+    'README.md': 'Read me',
+    'index.js': 'export function apply() {}',
+  })) {
+    const data = Buffer.from(text)
+    files[path] = await hash(data)
+    if (version === '0.1.4') cached[files[path]] = data.toString('base64')
+  }
+  brand.sources[version].files = files
 }
 const toFiles = (map) =>
   Object.entries(map).map(([path, data]) => ({
@@ -41,9 +54,7 @@ test('pinned history version validates each remote file and package', async () =
         '/plugins/brand/package.json',
     )
     count++
-    return new Response(
-      readFileSync(new URL('../../brand/package.json', import.meta.url), 'utf8').replace('0.1.4', '0.1.3'),
-    )
+    return new Response(manifest('0.1.3'))
   })
   assert.equal(count, 1)
   assert.equal(older.version, '0.1.3')
