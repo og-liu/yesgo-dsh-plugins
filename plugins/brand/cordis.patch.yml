@@ -1,0 +1,9 @@
+# YesGo 品牌：接管侧栏品牌与 Hero Logo；官方品牌行让位。
+- insert:
+    - id: yesgo-dsh-brand
+      name: '@yesgo-dsh/brand'
+
+# 官方品牌插件占着 sidebar.brand.mark / sidebar.brand.name /
+# conversation.hero.brand.mark 的单座槽位；停用它，本插件才能占位。
+- id: ui-brand-official
+  disabled: true

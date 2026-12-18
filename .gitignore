@@ -1,0 +1,13 @@
+node_modules/
+.npmrc
+.env
+.env.*
+*.key
+*.pem
+.DS_Store
+__MACOSX/
+*.log
+*.tgz
+*.zip
+dist/
+coverage/

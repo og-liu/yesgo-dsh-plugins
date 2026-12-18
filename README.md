@@ -1,0 +1,24 @@
+# YesGo DSH 插件
+
+面向官方 DeepSeek Harness 的插件源码。每个插件有自己的目录、测试、版本和 npm 发布记录。仓库根目录不发布。
+
+| 插件 | npm 包名 | 功能 |
+| --- | --- | --- |
+| [品牌配置](plugins/brand/) | `@yesgo-dsh/brand` | 自定义侧栏、首页品牌和欢迎语 |
+
+## 开发与交付
+
+使用 Node.js 24 和 npm。当前品牌插件无需安装依赖。在仓库根目录运行以下命令。
+
+```bash
+npm test
+npm pack --ignore-scripts --workspace=@yesgo-dsh/brand
+```
+
+也可以从 GitHub Actions 成功的检查记录下载 `brand`，解压后得到独立源码 `brand-source.zip`、安装包 `brand.tgz` 和校验文件 `SHA256SUMS`。源码 ZIP 解压后可在 `brand/` 内直接运行 `npm test`。再次交付时请注明基于哪个提交和版本，以及改动与测试结果。仅提交源码、资源、文档和测试，排除本机配置与凭据。
+
+## 发布
+
+普通推送和拉取请求只检查和打包。负责人审核通过并为目标 npm 包配置 GitHub Actions 可信发布后，在 `main` 手动运行 [publish.yml](.github/workflows/publish.yml)，选择插件并填写对应版本号。发布任务校验构建产物，再把指定包发布到 npm。新增插件时同步扩充工作流中的允许列表、打包和校验步骤。
+
+安装方法、换包注意事项及兼容性见各插件文档。源码合入、npm 发布和市场上架独立进行。

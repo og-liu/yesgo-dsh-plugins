@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "@yesgo-dsh/brand",
+    "description": "Configure the YesGo sidebar brand and hero brand line (logo, name, welcome text, and sizes).",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "yesgo-dsh-plugins",
+  "private": true,
+  "workspaces": ["plugins/*"],
+  "scripts": {
+    "test": "npm test --workspaces"
+  }
+}
