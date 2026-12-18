@@ -1,8 +1,12 @@
 # YesGo 技能市场
 
-`@yesgo-dsh/skill-market` 是独立 DSH 插件，位于 YesGo 单仓的 `plugins/skill-market`。当前为开发版，禁止 npm 发布。使用官方插件管理器查询、安装、升级和卸载，所有写操作都需要用户确认。
+`@yesgo-dsh/skill-market` 是独立 DSH 插件，位于 YesGo 单仓的 `plugins/skill-market`。0.1.0 是体验版，内置标明「演示清单」的品牌配置示例。使用官方插件管理器查询、安装、升级和卸载，所有写操作都需要用户确认。
 
-![DSH 隔离环境中的演示清单，品牌配置从 0.1.3 可更新到 0.1.4](docs/market.png)
+## 在 DSH 桌面端安装
+
+打开「插件」的添加入口，按 npm 包名安装 `@yesgo-dsh/skill-market@0.1.0`，启用后按提示重启，点击侧栏「技能市场」。使用 DSH 0.3.0-rc.3 验证。该版本的「功能插件」展示品牌配置。无需单独克隆源码。检查更新只读，确认安装、更新或卸载会真实修改当前配置。不要同时启用两个品牌插件。
+
+[查看演示截图](https://github.com/og-liu/yesgo-dsh-plugins/blob/6f5f9876217d5148f22971ffd766fb1c27ad61a4/plugins/skill-market/docs/market.png)
 
 ## 本地试用
 
@@ -27,7 +31,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 "$DSH" plugin --profile desktop remove @yesgo-dsh/skill-market
 ```
 
-`npm run build` 使用正式清单，初始为空。两个构建命令都写入 dist/client.js，切换后请重启。执行 `npm pack --workspaces=false` 时 prepack 会重建正式版。不要用跳过脚本的打包命令分发演示构建。
+`npm run build` 使用正式清单，初始为空。两个构建命令都写入 dist/client.js，切换后请重启。执行 `npm pack --workspaces=false` 时 prepack 会重新构建。仅 0.1.0 体验包使用演示清单，后续版本默认使用正式清单。
 
 ## 使用范围
 

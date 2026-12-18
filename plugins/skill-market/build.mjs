@@ -2,7 +2,10 @@ import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import { catalog, id } from './src/market.js'
 
-const demo = process.argv.includes('--demo')
+// Only the initial experience release includes the explicitly marked demo catalog.
+const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
+const demo = process.argv.includes('--demo') ||
+  (process.argv.includes('--package') && manifest.version === '0.1.0')
 const data = JSON.parse(readFileSync(demo ? 'test/demo.json' : 'catalog.json', 'utf8'))
 catalog(data)
 if (data.remote && new URL(data.remote).protocol !== 'https:') throw Error('Remote catalog must use HTTPS')

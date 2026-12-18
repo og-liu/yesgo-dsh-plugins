@@ -1,7 +1,7 @@
 {
   "name": "@yesgo-dsh/skill-market",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": { "access": "public" },
   "description": "YesGo 技能市场 · 查看数字员工和功能插件，管理开发副本与更新",
   "type": "module",
   "exports": {
@@ -43,7 +43,7 @@
     "build": "node build.mjs",
     "build:demo": "node build.mjs --demo",
     "test": "node --test test/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "node build.mjs --package"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

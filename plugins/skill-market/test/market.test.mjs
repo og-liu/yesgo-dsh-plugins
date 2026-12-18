@@ -24,7 +24,8 @@ const api = (bundles = [old], v = version) => ({
 const requested = classify(item, [old])
 test('package identity and separation of demo data', () => {
   assert.equal(read('../package.json').name, id)
-  assert.equal(read('../package.json').private, true)
+  assert.equal(read('../package.json').publishConfig.access, 'public')
+  assert.notEqual(read('../package.json').private, true)
   assert.ok(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').includes(id))
   catalog(read('../catalog.json'))
   assert.deepEqual(catalog({ schema: 1, items: [] }), [])
