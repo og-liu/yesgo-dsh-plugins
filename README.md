@@ -5,6 +5,7 @@
 | 插件 | npm 包名 | 功能 |
 | --- | --- | --- |
 | [品牌配置](plugins/brand/) | `@yesgo-dsh/brand` | 自定义侧栏、首页品牌和欢迎语 |
+| [技能市场（开发中）](plugins/skill-market/) | `@yesgo-dsh/skill-market` | 浏览受控目录、管理更新、导出源码 |
 
 ## 开发与交付
 

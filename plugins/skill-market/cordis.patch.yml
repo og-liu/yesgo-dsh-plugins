@@ -1,0 +1,3 @@
+- insert:
+    - id: yesgo-skill-market
+      name: '@yesgo-dsh/skill-market'

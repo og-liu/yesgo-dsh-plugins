@@ -1,0 +1,176 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { id, catalog, classify, newer, snapshot, change } from '../src/market.js'
+import { draft } from '../src/drafts.js'
+const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)))
+const [item] = catalog(read('./demo.json'))
+const old = {
+  name: item.name,
+  version: '0.1.3',
+  source: item.name + '@0.1.3',
+  update: 'registry',
+  enabled: true,
+  installed: true,
+  availability: 'profile',
+  removable: true,
+}
+const ok = (value) => ({ ok: true, value })
+const version = { version: '0.1.4', bundle: true }
+const api = (bundles = [old], v = version) => ({
+  listBundles: async () => ok(bundles),
+  listVersions: async () => ok({ status: 'listed', installed: old.version, versions: [v] }),
+})
+const requested = classify(item, [old])
+test('package identity and separation of demo data', () => {
+  assert.equal(read('../package.json').name, id)
+  assert.equal(read('../package.json').private, true)
+  assert.ok(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').includes(id))
+  catalog(read('../catalog.json'))
+  assert.deepEqual(catalog({ schema: 1, items: [] }), [])
+})
+test('invalid, duplicate, foreign, self and non-exact targets fail closed', () => {
+  for (const x of [
+    { name: '@other/brand' },
+    { name: id },
+    { version: 'latest' },
+    { history: [] },
+    { name: '@yesgo-dsh/../a' },
+    { commit: 'main' },
+    { directory: '../../' },
+  ])
+    assert.throws(() => catalog({ schema: 1, items: [{ ...item, ...x }] }))
+  assert.throws(() => catalog({ schema: 1, items: [item, item] }))
+})
+test('discovery comes only from the catalog, not installed names', async () => {
+  assert.deepEqual((await snapshot(api(), [])).rows, [])
+  const res = await snapshot(api([{ ...old, name: '@other/app' }]), [item])
+  assert.equal(res.rows.length, 1)
+  assert.equal(res.rows[0].action, '安装')
+})
+test('newer npm release alone does not authorize an update or downgrade', async () => {
+  const x = await snapshot({ listBundles: api().listBundles }, [{ ...item, version: '0.1.3' }])
+  assert.equal(x.rows[0].status, '已安装')
+  assert.equal(newer('0.1.10', '0.1.9'), true)
+  assert.equal(newer('0.1.9', '0.1.10'), false)
+  assert.equal(classify({ ...item, version: '0.1.3' }, [{ ...old, version: '0.1.4' }]).action, null)
+})
+test('withdrawn entry disappears unless installed, and cannot update', () => {
+  const x = { ...item, withdrawn: true }
+  assert.equal(classify(x, []), null)
+  assert.equal(classify(x, [old]).status, '已下架')
+  assert.equal(classify(x, [old]).action, null)
+})
+test('conflicts, dev links, unknown history and non-registry sources block writes', async () => {
+  for (const b of [
+    { source: 'file:/manual' },
+    { source: 'link:/dev' },
+    { source: undefined },
+    { version: '1.5.2' },
+    { update: 'git' },
+    { error: {} },
+    { availability: 'missing' },
+  ]) {
+    const row = classify(item, [{ ...old, ...b }])
+    assert.equal(row.action, null)
+    assert.equal(row.removable, false)
+  }
+  assert.equal(classify(item, [{ name: 'yesgo-dsh-brand', enabled: true }]).status, '旧包冲突')
+  await assert.rejects(
+    change(api([{ ...old, source: 'link:/dev' }]), item, requested, '更新'),
+    /状态已变化/,
+  )
+})
+test('only a compatible approved target permits update', async () => {
+  const row = async (v) => (await snapshot(api([old], v), [item])).rows[0]
+  assert.equal((await row(version)).action, '更新')
+  for (const x of [
+    { deprecated: 'old' },
+    { incompatible: {} },
+    { bundle: false },
+    { prerelease: true },
+    { version: '0.1.5' },
+  ])
+    assert.equal((await row({ ...version, ...x })).action, null)
+})
+test('read failures never become a fresh or uninstalled status', async () => {
+  await assert.rejects(
+    snapshot({ listBundles: () => ({ ok: false, error: { message: 'offline' } }) }, [item]),
+    /offline/,
+  )
+  const a = api()
+  a.listVersions = async () => {
+    throw Error('offline')
+  }
+  assert.equal((await snapshot(a, [item])).rows[0].status, '检查失败')
+})
+test('check is read-only, update rechecks live state and uses exact version', async () => {
+  let calls = 0
+  const a = {
+    ...api(),
+    updateBundle: (name, v, options) => {
+      calls++
+      assert.deepEqual([name, v], [item.name, item.version])
+      assert.equal(options.approvedBuilds, undefined)
+      return ok({ result: { application: 'restart-required' } })
+    },
+  }
+  await snapshot(a, [item])
+  assert.equal(calls, 0)
+  assert.match(await change(a, item, requested, '更新'), /重启/)
+  assert.equal(calls, 1)
+  a.listBundles = () => ok([])
+  await assert.rejects(change(a, item, requested, '更新'), /已变化/)
+  assert.equal(calls, 1)
+})
+test('install pins name and version and never grants build approvals', async () => {
+  const a = api([])
+  a.inspect = async () =>
+    ok({ status: 'accepted', kind: 'registry', bundle: true, name: item.name, version: item.version })
+  a.installBundle = (spec, options) => {
+    assert.equal(spec, item.name + '@' + item.version)
+    assert.deepEqual(options.expected, { name: item.name, version: item.version })
+    assert.equal(options.saveExact, true)
+    assert.equal(options.approvedBuilds, undefined)
+    return ok({ pendingBuilds: ['build'] })
+  }
+  await assert.rejects(change(a, item, classify(item, []), '安装'), /审批/)
+})
+test('uninstall refusal and restore are reported', async () => {
+  const a = api()
+  a.removeBundle = () => ok({ application: 'failed', error: { code: 'bundle-in-use' } })
+  await assert.rejects(change(a, item, requested, '卸载'), /bundle-in-use/)
+  a.updateBundle = () => ok({ restore: { application: 'applied' } })
+  await assert.rejects(change(a, item, requested, '更新'), /回退/)
+})
+test('directory export excludes credentials, dependencies and traversal', async () => {
+  const file = (name, data = '') => ({
+    webkitRelativePath: 'brand/' + name,
+    size: data.length,
+    arrayBuffer: async () => Buffer.from(data),
+  })
+  const pkg = file(
+    'package.json',
+    JSON.stringify({
+      name: item.name,
+      version: item.version,
+      dsh: { bundle: { patch: './cordis.patch.yml' } },
+    }),
+  )
+  const res = await draft([
+    pkg,
+    ...[
+      'index.js',
+      '.npmrc',
+      '.env',
+      'node_modules/a.js',
+      '.git/config',
+      '../a.js',
+      'id_rsa',
+      'credentials.json',
+      'key.pem',
+    ].map((n) => file(n)),
+  ])
+  assert.deepEqual(Object.keys(res.contents), ['package.json', 'index.js'])
+  await assert.rejects(draft([pkg, { ...file('big.png'), size: 99999999 }]), /8 MB/)
+})
