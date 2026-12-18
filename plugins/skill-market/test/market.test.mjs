@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { id, catalog, classify, newer, snapshot, change } from '../src/market.js'
 import { draft } from '../src/drafts.js'
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)))
-const [item] = catalog(read('./demo.json'))
+const [item] = catalog(read('../preview.json'))
 const old = {
   name: item.name,
   version: '0.1.3',

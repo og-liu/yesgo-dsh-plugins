@@ -1,5 +1,6 @@
-import { id, catalog, local, snapshot, change } from './market.js'
+import { id, catalog, fetchCatalog, local, snapshot, change } from './market.js'
 import { Import, Delivery } from './develop.jsx'
+import { Create, downloadSource } from './create.jsx'
 import { Icon } from './icons.jsx'
 import css from './style.css'
 
@@ -13,6 +14,7 @@ const empty = {
 }
 const repo = 'https://github.com/og-liu/yesgo-dsh-plugins'
 const builtin = __CATALOG__
+let currentCatalog = catalog(builtin)
 const pageSize = 12
 const devCopies = new Map()
 const pageState = { tab: 'plugin', busy: false, result: '', onDone: null }
@@ -53,6 +55,11 @@ function Summary({ modal, close, execute, blocked }) {
       <p>
         新增 {added.length} 项 · 可更新 {updates.length} 项 · 未能确认 {failed.length} 项
       </p>
+      {modal.blockedRows.map((r) => (
+        <p key={r.name}>
+          {r.title} · {r.status}，跳过更新
+        </p>
+      ))}
       {added.map((r) => (
         <p key={'add' + r.name}>新增 · {r.title}</p>
       ))}
@@ -84,9 +91,7 @@ function Summary({ modal, close, execute, blocked }) {
             className="primary"
             onClick={() =>
               execute(
-                updates
-                  .filter((row) => selected.includes(row.name))
-                  .map((row) => ({ row, action: '更新' })),
+                updates.filter((row) => selected.includes(row.name)).map((row) => ({ row, action: '更新' })),
               )
             }
           >
@@ -110,6 +115,8 @@ function Page({ ctx }) {
   const [copies, setCopies] = useState([...devCopies.values()])
   const [busy, lock] = useState(pageState.busy)
   const [note, report] = useState(pageState.result)
+  const checking = useRef(false)
+  const remoteFailed = useRef(false)
   const seq = useRef(0),
     body = useRef()
   const close = () => open(null)
@@ -126,12 +133,23 @@ function Page({ ctx }) {
     close()
     report('')
   }
-  function edit(copy) {
+  function edit(copy, replace = false) {
+    if (!replace && devCopies.has(copy.name)) {
+      open({ type: 'replace', copy })
+      return
+    }
+    switchTo('mine')
     devCopies.set(copy.name, copy)
     setCopies([...devCopies.values()])
-    report('已读取 ' + copy.name + '。保留在本次会话，原目录不会被修改。')
+    report(
+      copy.fresh || (copy.base && !copy.changes)
+        ? '已创建副本。请下载源码到本机保存，关闭 DSH 后会话副本将清空。'
+        : '已读取 ' + copy.name + '。仅保留在本次会话，原目录不会被修改。',
+    )
   }
   async function refresh(manual = false) {
+    if (!manual && (checking.current || remoteFailed.current)) return
+    checking.current = manual
     const token = ++seq.current
     set((s) => ({ ...s, loading: true }))
     if (manual) {
@@ -140,21 +158,16 @@ function Page({ ctx }) {
     }
     try {
       // A remote catalog may only be configured at build time by maintainers.
-      let data = builtin
-      if (!__DEMO__ && builtin.remote) {
-        const res = await fetch(builtin.remote, {
-          cache: 'no-store',
-          credentials: 'omit',
-          redirect: 'error',
-          signal: AbortSignal.timeout(9000),
-        })
-        if (!res.ok) throw Error('清单暂时不可用')
-        data = await res.json()
-      }
-      const items = catalog(data)
+      const items =
+        builtin.remote && (manual || !__DEMO__)
+          ? await fetchCatalog(builtin.remote, currentCatalog)
+          : currentCatalog
       if (token !== seq.current) return
       const result = await snapshot(api, items)
       if (token !== seq.current) return
+      remoteFailed.current = false
+      const previous = currentCatalog
+      currentCatalog = items
       set({
         ...result,
         items,
@@ -164,19 +177,28 @@ function Page({ ctx }) {
       })
       if (manual) {
         const updates = result.rows.filter((r) => r.action === '更新')
-        const failed = result.rows.filter((r) =>
-          ['检查失败', '版本未找到', '版本不可用'].includes(r.status),
-        )
-        const added = result.rows.filter((r) => !r.withdrawn && !state.items.some((i) => i.name === r.name))
-        open({ type: 'summary', updates, failed, added })
+        const failed = result.rows.filter((r) => ['检查失败', '版本未找到', '版本不可用'].includes(r.status))
+        const added = result.rows.filter((r) => !r.withdrawn && !previous.some((i) => i.name === r.name))
+        open({
+          type: 'summary',
+          updates,
+          failed,
+          added,
+          blockedRows: result.rows.filter((r) =>
+            ['来源待核实', '安装异常', '旧包冲突', '本地副本', '已下架'].includes(r.status),
+          ),
+        })
       }
     } catch (err) {
-      if (token === seq.current)
-        set((s) => ({
-          ...s,
-          loading: false,
-          error: '检查未完成，请核实网络和插件管理权限。' + (s.time ? '显示上次成功读取的记录。' : ''),
-        }))
+      if (token !== seq.current) return
+      remoteFailed.current = manual
+      set((s) => ({
+        ...s,
+        loading: false,
+        error: '检查未完成，请核实网络和插件管理权限。' + (s.time ? '显示上次成功读取的记录。' : ''),
+      }))
+    } finally {
+      if (token === seq.current) checking.current = false
     }
   }
   useEffect(() => {
@@ -232,12 +254,27 @@ function Page({ ctx }) {
   for (const copy of copies) {
     const entry = {
       name: copy.name,
-      title: copy.name.slice('@yesgo-dsh/'.length),
+      title:
+        state.items.find((i) => i.name === copy.name)?.title ||
+        copy.title ||
+        copy.name.slice('@yesgo-dsh/'.length),
       current: copy.version,
       copy,
       category: '开发中',
-      status: '已选择',
-      description: Object.keys(copy.contents).length + ' 个源码文件 · 仅保留在本次会话',
+      status: copy.fresh
+        ? '新建模板'
+        : copy.changes
+          ? '改动 ' + copy.changes.length + ' 项'
+          : copy.base
+            ? '开发副本'
+            : '已选择',
+      description:
+        (copy.base ? '基于 v' + copy.base.version + ' · ' + copy.base.commit.slice(0, 7) + ' · ' : '') +
+        Object.keys(copy.contents).length +
+        ' 个文件' +
+        (copy.base && state.items.some((i) => i.name === copy.name && i.version !== copy.base.version)
+          ? '。目录版本已变化，交付前请核对差异。'
+          : '。仅保留在本次会话。'),
     }
     drafts.push(entry)
   }
@@ -284,19 +321,22 @@ function Page({ ctx }) {
       pageState.onDone?.()
     }
   }
-  function buttons(row) {
+  function buttons(row, detail = false) {
     if (row.copy)
       return (
         <>
-          <button
-            onClick={() => {
-              devCopies.delete(row.name)
-              setCopies([...devCopies.values()])
-              close()
-            }}
-          >
-            移出列表
-          </button>
+          {detail && (
+            <button
+              onClick={() => {
+                devCopies.delete(row.name)
+                setCopies([...devCopies.values()])
+                close()
+              }}
+            >
+              移出列表
+            </button>
+          )}
+          <button onClick={() => downloadSource(row.copy)}>下载源码</button>
           <button className="primary" onClick={() => open({ type: 'export', row })}>
             导出
           </button>
@@ -305,7 +345,10 @@ function Page({ ctx }) {
     if (row.isLink) return <button onClick={() => official(row)}>在 DSH 中查看</button>
     return (
       <>
-        {row.removable && (
+        {!row.withdrawn && row.sources?.[row.version] && (
+          <button onClick={() => open({ type: 'create', row })}>二次开发</button>
+        )}
+        {detail && row.removable && (
           <button disabled={blocked} onClick={() => confirm(row, '卸载')}>
             卸载
           </button>
@@ -372,14 +415,22 @@ function Page({ ctx }) {
           </label>
           {tab !== 'mine' && choose(category, filter, 'category', '全部分类')}
           {choose(status, select, 'status', '全部状态')}
-          {tab === 'mine' && <Import onRead={edit} report={report} />}
+          {tab === 'mine' && (
+            <>
+              <button className="primary" onClick={() => open({ type: 'create' })}>
+                <Icon name="plus" />
+                新建插件
+              </button>
+              <Import items={state.items} onRead={edit} report={report} />
+            </>
+          )}
         </div>
       )}
       {(state.error || note) && (
         <div className="ym-note" role="status">
           {state.error || note}
           {state.error ? (
-            <button onClick={() => refresh()}>重试</button>
+            <button onClick={() => refresh(true)}>重试</button>
           ) : (
             !busy && (
               <button
@@ -439,7 +490,9 @@ function Page({ ctx }) {
             {noResults ? (
               <button onClick={reset}>清空筛选</button>
             ) : tab === 'mine' ? (
-              <p>在本机编辑源码，选择插件目录后可导出 ZIP 交给负责人审核。</p>
+              <p>
+                新建插件，或从「功能插件」选择「二次开发」。下载源码并在本机修改后，选择源码目录导出交付包。
+              </p>
             ) : (
               <p>
                 {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '已批准的条目会显示在这里。'}
@@ -487,7 +540,24 @@ function Page({ ctx }) {
               查看 v{row.version} 源码 · {row.commit.slice(0, 7)} ↗
             </a>
           )}
-          <footer>{buttons(row)}</footer>
+          <footer>{buttons(row, true)}</footer>
+        </Modal>
+      )}
+      {modal?.type === 'create' && (
+        <Modal title={row ? '二次开发 · ' + row.title : '新建插件'} close={close}>
+          <Create row={row} items={state.items} bundles={state.bundles} onRead={edit} />
+        </Modal>
+      )}
+      {modal?.type === 'replace' && (
+        <Modal title="替换同名开发副本？" close={close}>
+          <code>{modal.copy.name}</code>
+          <p>当前列表已有同名副本。替换后无法恢复原会话副本，请先下载保存。本机文件和已安装插件不会改变。</p>
+          <footer>
+            <button onClick={close}>取消</button>
+            <button className="primary" onClick={() => edit(modal.copy, true)}>
+              确认替换
+            </button>
+          </footer>
         </Modal>
       )}
       {modal?.type === 'export' && (

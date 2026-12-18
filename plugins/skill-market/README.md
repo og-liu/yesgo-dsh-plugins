@@ -1,12 +1,19 @@
 # YesGo 技能市场
 
-`@yesgo-dsh/skill-market` 是独立 DSH 插件，位于 YesGo 单仓的 `plugins/skill-market`。0.1.0 是体验版，内置标明「演示清单」的品牌配置示例。使用官方插件管理器查询、安装、升级和卸载，所有写操作都需要用户确认。
+`@yesgo-dsh/skill-market` 是独立 DSH 插件，位于 YesGo 单仓的 `plugins/skill-market`。0.2.0 是体验版，内置标明「演示清单」的品牌配置示例。使用官方插件管理器查询、安装、升级和卸载，所有写操作都需要用户确认。
 
 ## 在 DSH 桌面端安装
 
-打开「插件」的添加入口，按 npm 包名安装 `@yesgo-dsh/skill-market@0.1.0`，启用后按提示重启，点击侧栏「技能市场」。使用 DSH 0.3.0-rc.3 验证。该版本的「功能插件」展示品牌配置。无需单独克隆源码。检查更新只读，确认安装、更新或卸载会真实修改当前配置。不要同时启用两个品牌插件。
+打开「插件」的添加入口，按 npm 包名安装 `@yesgo-dsh/skill-market@0.2.0`，启用后按提示重启，点击侧栏「技能市场」。使用 DSH 0.3.0-rc.3 验证。该版本的「功能插件」展示品牌配置。无需单独克隆源码。检查更新只读，确认安装、更新或卸载会真实修改当前配置。不要同时启用两个品牌插件。
 
 [查看演示截图](https://github.com/og-liu/yesgo-dsh-plugins/blob/6f5f9876217d5148f22971ffd766fb1c27ad61a4/plugins/skill-market/docs/market.png)
+
+## 从已发布版本继续开发
+
+1. 在「功能插件」点击「二次开发」，例如选择品牌配置 0.1.3 或 0.1.4。按固定提交逐文件核对 SHA-256 后加入「我的插件」。开发副本不改变已安装版本。
+2. 「我的插件」也可以新建带品牌图标的空插件模板。模板默认 private，包名仅作本机草稿使用。
+3. 点击「下载源码」，解压并编辑。保留 yesgo-base.json，以便重新导入后追踪来源。关闭 DSH 前保存源码，会话不会持久保存文件。
+4. 点击「选择源码目录」重新导入。若存在同名副本，可取消或确认替换。导出时检查新增、修改、删除文件，填写说明和测试结果。将 ZIP 交给负责人，对方仍需按提交独立核对内容。
 
 ## 本地试用
 
@@ -31,7 +38,7 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 "$DSH" plugin --profile desktop remove @yesgo-dsh/skill-market
 ```
 
-`npm run build` 使用正式清单，初始为空。两个构建命令都写入 dist/client.js，切换后请重启。执行 `npm pack --workspaces=false` 时 prepack 会重新构建。仅 0.1.0 体验包使用演示清单，后续版本默认使用正式清单。
+`npm run build` 使用正式清单，初始为空。两个构建命令都写入 dist/client.js，切换后请重启。执行 `npm pack --workspaces=false` 时 prepack 会重新构建。0.1.0 和 0.2.0 体验包使用演示清单，后续版本默认使用正式清单。
 
 ## 使用范围
 
@@ -42,9 +49,11 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 
 ## 清单和测试
 
-正式数据在 catalog.json，演示样例在 test/demo.json。schema 为 1。每项指定完整包名、kind（staff、plugin、data）、标题、说明、分类、获批稳定版本 version、历史版本 history。commit 和 directory 指向该版本在本仓库的源码，conflicts 标识不可共存的包。下架应保留原记录并设 withdrawn 为 true，便于已安装用户管理。
+正式数据在 catalog.json，演示样例在 preview.json。schema 为 1。每项指定完整包名、kind（staff、plugin、data）、标题、说明、分类、获批稳定版本 version、历史版本 history。commit 和 directory 指向该版本在本仓库的源码，conflicts 标识不可共存的包。下架应保留原记录并设 withdrawn 为 true，便于已安装用户管理。
 
-可在正式文件顶层配置由负责人控制的 HTTPS 地址 remote，须允许 DSH 客户端读取。远端失败时保留上次界面记录并阻止写操作。当前未连接线上目录。清单维护、来源审批和发布流水线由维护者负责，市场不会自动收录整个 npm 组织，也不会把 npm 最新版本直接当作更新目标。
+可在正式文件顶层配置由负责人控制的 HTTPS 地址 remote，须允许 DSH 客户端读取。远端失败时保留上次界面记录并阻止写操作。正式清单为空。0.2.0 体验包先读取内置示例，点击「检查更新」时从本仓库 feat/skill-market 分支读取 preview.json。此文件必须保留历史记录，撤下时设置 withdrawn。GitHub 不可达时检查会提示失败。清单维护、来源审批和发布流水线由维护者负责，市场不会自动收录整个 npm 组织，也不会把 npm 最新版本直接当作更新目标。
+
+维护者审核公开源码后，在插件目录执行 `node index-source.mjs preview.json @yesgo-dsh/brand <40位提交号>`，生成该历史版本的文件摘要。演示构建会缓存可从当前 Git 历史读取并通过摘要校验的品牌文件（含原 MIT 许可）。其余文件在用户创建副本时从固定提交获取。
 
 在隔离配置验证以下场景。
 

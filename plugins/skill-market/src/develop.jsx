@@ -1,8 +1,9 @@
-import { zipSync, strToU8 } from 'fflate'
+import { strToU8 } from 'fflate'
 import { Icon } from './icons.jsx'
-import { draft } from './drafts.js'
+import { saveZip } from './create.jsx'
+import { draft, sourceFiles } from './drafts.js'
 
-export function Import({ onRead, report }) {
+export function Import({ onRead, report, items }) {
   return (
     <label className="ym-btn">
       <Icon name="plus" />
@@ -18,7 +19,7 @@ export function Import({ onRead, report }) {
           e.target.value = ''
           if (!files.length) return
           try {
-            onRead(await draft(files))
+            onRead(await draft(files, items))
           } catch (err) {
             report(err.message)
           }
@@ -29,7 +30,7 @@ export function Import({ onRead, report }) {
 }
 export function Delivery({ copy, close }) {
   const [notes, setNotes] = React.useState('')
-  const [base, setBase] = React.useState('')
+  const [base, setBase] = React.useState(copy.base?.version ?? (copy.fresh ? '新建' : ''))
   const [checked, setChecked] = React.useState(false)
   const files = Object.keys(copy.contents)
   function download() {
@@ -37,16 +38,13 @@ export function Delivery({ copy, close }) {
       name: copy.name,
       version: copy.version,
       base: base.trim(),
+      commit: copy.base?.commit,
+      changes: copy.changes,
       notes: notes.trim(),
       exportedAt: new Date().toISOString(),
     }
     const extra = { 'yesgo-delivery.json': strToU8(JSON.stringify(meta, null, 2)) }
-    const data = zipSync({ ...copy.contents, ...extra }, { level: 1 })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([data], { type: 'application/zip' }))
-    link.download = copy.name.split('/')[1] + '-' + Date.now() + '.zip'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    saveZip(copy.name.split('/')[1] + '-delivery-' + Date.now(), { ...sourceFiles(copy), ...extra })
     close()
   }
   return (
@@ -58,9 +56,21 @@ export function Delivery({ copy, close }) {
         </summary>
         <pre>{files.join('\n')}</pre>
       </details>
+      {copy.base && <code>基础提交 {copy.base.commit.slice(0, 12)}</code>}
+      {copy.changes && (
+        <details open>
+          <summary>文件变化 · {copy.changes.length}</summary>
+          <pre>{copy.changes.join('\n') || '与基础版本一致'}</pre>
+        </details>
+      )}
       <label>
         基础版本或提交号
-        <input value={base} onChange={(e) => setBase(e.target.value)} placeholder="首次开发请填“新建”" />
+        <input
+          readOnly={!!copy.base}
+          value={base}
+          onChange={(e) => setBase(e.target.value)}
+          placeholder="首次开发请填“新建”"
+        />
       </label>
       <label>
         修改说明与测试结果

@@ -1,3 +1,4 @@
+import { validateSources } from './drafts.js'
 export const id = '@yesgo-dsh/skill-market'
 export const registry = 'https://registry.npmjs.org/'
 const stable = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
@@ -31,6 +32,7 @@ export function catalog(data) {
     ) {
       throw Error('清单包含重复包或无效的包名、版本、来源')
     }
+    validateSources(x)
     names.add(x.name)
   }
   return data.items
@@ -52,11 +54,7 @@ export function classify(item, bundles) {
   if (!b) return item.withdrawn ? null : { ...row, status: '未安装', action: '安装' }
   if (local(b)) return block('本地副本')
   if (b.error || b.availability !== 'profile') return block('安装异常')
-  if (
-    b.update !== 'registry' ||
-    !b.source?.startsWith(item.name + '@') ||
-    !item.history.includes(b.version)
-  )
+  if (b.update !== 'registry' || !b.source?.startsWith(item.name + '@') || !item.history.includes(b.version))
     return block('来源待核实')
   row.removable = b.removable === true && !b.readOnlyReason
   if (item.withdrawn) return block('已下架')
@@ -151,4 +149,30 @@ export async function change(api, item, requested, action) {
     )
   }
   return result.application === 'restart-required' ? action + '完成，重启 DSH 后生效' : action + '完成'
+}
+
+export async function fetchCatalog(url, previous, request = fetch) {
+  const res = await request(url, {
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(9000),
+  })
+  if (!res.ok) throw Error('清单暂时不可用')
+  const items = catalog(await res.json())
+  for (const old of previous) {
+    const entry = items.find((x) => x.name === old.name)
+    if (!entry || !old.history.every((v) => entry.history.includes(v))) throw Error('清单缺少历史记录')
+    for (const [v, source] of Object.entries(old.sources ?? {})) {
+      const next = entry.sources?.[v]
+      if (
+        !next ||
+        source.commit !== next.commit ||
+        Object.keys(source.files).length !== Object.keys(next.files).length ||
+        Object.entries(source.files).some(([file, digest]) => next.files[file] !== digest)
+      )
+        throw Error('历史源码记录被替换')
+    }
+  }
+  return items
 }
