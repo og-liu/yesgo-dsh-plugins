@@ -25,3 +25,9 @@ npm pack --ignore-scripts --workspace=@yesgo-dsh/brand
 普通推送和拉取请求只检查和打包。负责人审核通过并为目标 npm 包配置 GitHub Actions 可信发布后，在 `main` 手动运行 [publish.yml](.github/workflows/publish.yml)，选择插件并填写对应版本号。发布任务校验构建产物，再把指定包发布到 npm。新增插件时同步扩充工作流中的允许列表、打包和校验步骤。
 
 安装方法、换包注意事项及兼容性见各插件文档。源码合入、npm 发布和市场上架独立进行。
+
+## 技能市场 0.2.0 体验版
+
+[查看官方 DSH 插件列表图标](plugins/skill-market/docs/plugins.png) · [查看「我的插件」开发副本](plugins/skill-market/docs/mine.png)
+
+在「功能插件」选「二次开发」，从指定版本创建独立副本。修改下载的源码后，在「我的插件」重新选择目录，核对变化并导出给负责人。关闭 DSH 前请下载保存。
