@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { fixtureCatalog } from './fixture.mjs'
 import { draft, fromRelease, hash, safePath, sourceFiles, starter } from '../src/drafts.js'
 import { catalog, fetchCatalog } from '../src/market.js'
 
-const preview = JSON.parse(readFileSync(new URL('../preview.json', import.meta.url)))
-const [brand] = catalog(preview)
+const fixture = fixtureCatalog()
+const brand = catalog(fixture)[0]
 // Keep historical test inputs independent of later edits in plugins/brand.
 const cached = {}
 function manifest(version) {
@@ -98,7 +99,7 @@ test('catalog refresh is read-only and cannot silently lose entries or rewrite s
       assert.equal(opts.credentials, 'omit')
       return Response.json(data)
     })
-  const next = structuredClone(preview)
+  const next = structuredClone(fixture)
   next.items[0].withdrawn = true
   assert.equal((await fetchData(next))[0].withdrawn, true)
   await assert.rejects(fetchData({ schema: 1, items: [] }), /历史/)

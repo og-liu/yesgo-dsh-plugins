@@ -1,8 +1,8 @@
 import { validateSources } from './drafts.js'
 export const id = '@yesgo-dsh/skill-market'
 export const registry = 'https://registry.npmjs.org/'
-const stable = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
-const slug = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const stable = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
+export const slug = /^[a-z0-9][a-z0-9-]{0,63}$/
 const kind = ['staff', 'plugin', 'data']
 
 export function catalog(data) {
@@ -83,15 +83,25 @@ async function check(api, row) {
     return { ...row, status: '检查失败' }
   }
 }
-export async function snapshot(api, items) {
+export async function snapshot(api, items, reuse = []) {
   const bundles = await inventory(api)
   const rows = items.map((i) => classify(i, bundles)).filter(Boolean)
   // Bound concurrency for profiles with many packages.
+  const previous = new Map(reuse.map((row) => [row.name, row]))
   let cursor = 0
   async function worker() {
     while (cursor < rows.length) {
       const i = cursor++
-      rows[i] = await check(api, rows[i])
+      const row = rows[i]
+      const last = previous.get(row.name)
+      if (
+        row.status === '待检查' &&
+        last?.action === '更新' &&
+        last.current === row.current &&
+        last.version === row.version
+      ) {
+        rows[i] = { ...row, action: last.action, status: last.status }
+      } else rows[i] = await check(api, row)
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, rows.length) }, worker))
@@ -159,7 +169,11 @@ export async function fetchCatalog(url, previous, request = fetch) {
     signal: AbortSignal.timeout(9000),
   })
   if (!res.ok) throw Error('清单暂时不可用')
-  const items = catalog(await res.json())
+  return validateRefresh(await res.json(), previous)
+}
+
+export function validateRefresh(data, previous) {
+  const items = catalog(data)
   for (const old of previous) {
     const entry = items.find((x) => x.name === old.name)
     if (!entry || !old.history.every((v) => entry.history.includes(v))) throw Error('清单缺少历史记录')

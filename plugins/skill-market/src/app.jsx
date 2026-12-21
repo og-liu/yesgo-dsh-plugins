@@ -1,4 +1,5 @@
-import { id, catalog, fetchCatalog, local, snapshot, change } from './market.js'
+import { id, local, change } from './market.js'
+import { createStore, interval } from './store.js'
 import { Import, Delivery } from './develop.jsx'
 import { Create, downloadSource } from './create.jsx'
 import { Icon } from './icons.jsx'
@@ -12,12 +13,7 @@ const empty = {
   mine: '暂无开发副本',
   data: '暂无上架的数据底座',
 }
-const builtin = __CATALOG__
-let currentCatalog = catalog(builtin)
 const pageSize = 12
-const devCopies = new Map()
-const pageState = { tab: 'plugin', busy: false, result: '', onDone: null }
-
 function Modal({ title, close, children }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -69,20 +65,23 @@ function Summary({ modal, close, execute, blocked }) {
       ))}
       {updates.map((r) => (
         <div className="ym-version" key={r.name}>
-          <span>{r.title}</span><small>{r.current} → {r.version}</small>
-          <button disabled={blocked} onClick={() => execute([{ row: r, action: '更新' }])}>更新</button>
+          <span>{r.title}</span>
+          <small>
+            {r.current} → {r.version}
+          </small>
+          <button disabled={blocked} onClick={() => execute([{ row: r, action: '更新' }])}>
+            更新
+          </button>
         </div>
       ))}
-      {updates.length > 0 && (
-        <p>更新会替换当前 DSH 中的插件代码，可能需要重启。{__DEMO__ && '本次会实际修改当前配置。'}</p>
-      )}
+      {updates.length > 0 && <p>更新会替换当前 DSH 中的插件代码，可能需要重启。</p>}
       <footer>
         <button onClick={close}>关闭</button>
         {updates.length > 0 && (
           <button
             disabled={blocked}
             className="primary"
-            onClick={() => execute(updates.map(row => ({ row, action: '更新' })))}
+            onClick={() => execute(updates.map((row) => ({ row, action: '更新' })))}
           >
             全部更新
           </button>
@@ -92,22 +91,22 @@ function Summary({ modal, close, execute, blocked }) {
   )
 }
 
-function Page({ ctx }) {
+function Page({ ctx, session }) {
+  const { store, pageState, devCopies } = session
   const api = ctx.remote.pluginManager
   const [tab, setTab] = useState(pageState.tab)
-  const [q, search] = useState(''),
-    [category, filter] = useState(''),
-    [status, select] = useState('')
-  const [page, go] = useState(1),
-    [modal, open] = useState(null)
-  const [state, set] = useState({ items: [], rows: [], bundles: [], time: '', error: '', loading: true })
+  const [q, search] = useState(pageState.q)
+  const [category, filter] = useState(pageState.category)
+  const [status, select] = useState(pageState.status)
+  const [page, go] = useState(pageState.page)
+  const [modal, open] = useState(null)
+  const state = React.useSyncExternalStore(store.subscribe, store.read)
   const [copies, setCopies] = useState([...devCopies.values()])
   const [busy, lock] = useState(pageState.busy)
   const [note, report] = useState(pageState.result)
-  const checking = useRef(false)
-  const remoteFailed = useRef(false)
-  const seq = useRef(0),
-    body = useRef()
+  const [manual, setManual] = useState(false)
+  const body = useRef()
+  const mounted = useRef(false)
   const close = () => open(null)
   function reset() {
     search('')
@@ -116,7 +115,7 @@ function Page({ ctx }) {
     go(1)
   }
   function switchTo(key) {
-    pageState.tab = key
+    body.current.scrollTop = 0
     setTab(key)
     reset()
     close()
@@ -136,104 +135,68 @@ function Page({ ctx }) {
         : '已读取 ' + copy.name + '。仅保留在本次会话，原目录不会被修改。',
     )
   }
-  async function refresh(manual = false, online = manual) {
-    if (!manual && (checking.current || (!online && remoteFailed.current))) return
-    checking.current = online
-    const token = ++seq.current
-    set((s) => ({ ...s, loading: true }))
-    if (manual) {
-      report('')
-      pageState.result = ''
-    }
-    try {
-      // A remote catalog may only be configured at build time by maintainers.
-      const items =
-        builtin.remote && (online || !__DEMO__)
-          ? await fetchCatalog(builtin.remote, currentCatalog)
-          : currentCatalog
-      if (token !== seq.current) return
-      const result = await snapshot(api, items)
-      if (token !== seq.current) return
-      remoteFailed.current = false
-      const previous = currentCatalog
-      currentCatalog = items
-      set({
-        ...result,
-        items,
-        loading: false,
-        error: '',
-        time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
-      })
-      if (manual) {
-        const updates = result.rows.filter((r) => r.action === '更新')
-        const failed = result.rows.filter((r) => ['检查失败', '版本未找到', '版本不可用'].includes(r.status))
-        const added = result.rows.filter((r) => !r.withdrawn && !previous.some((i) => i.name === r.name))
-        open({
-          type: 'summary',
-          updates,
-          failed,
-          added,
-          blockedRows: result.rows.filter((r) =>
-            ['来源待核实', '安装异常', '旧包冲突', '本地副本', '已下架'].includes(r.status),
-          ),
-        })
-      }
-    } catch (err) {
-      if (token !== seq.current) return
-      remoteFailed.current = online
-      set((s) => ({
-        ...s,
-        loading: false,
-        error: '检查未完成，请核实网络和插件管理权限。' + (s.time ? '显示上次成功读取的记录。' : ''),
-      }))
-    } finally {
-      if (token === seq.current) checking.current = false
-    }
+  async function checkUpdates() {
+    if (manual || pageState.busy) return
+    report('')
+    pageState.result = ''
+    setManual(true)
+    const result = await store.refresh('manual')
+    if (!mounted.current) return
+    setManual(false)
+    if (result) open(result)
   }
   useEffect(() => {
-    let timer
+    mounted.current = true
+    let timer,
+      pollTimer,
+      stopped = false
     const finished = () => {
       lock(false)
       report(pageState.result)
-      refresh()
     }
     pageState.onDone = finished
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (!pageState.busy) refresh()
+        if (!pageState.busy) store.refresh('changed')
       }, 300)
     }
     const off = ctx.remote.$on('plugin-manager/changed', schedule)
     window.addEventListener('focus', schedule)
-    const poll = () => {
-      if (!pageState.busy) refresh(false, true)
+    async function poll() {
+      if (!pageState.busy) await store.refresh()
+      if (!stopped) pollTimer = setTimeout(poll, store.untilNext() || interval)
     }
     poll()
-    const interval = setInterval(poll, 30 * 60 * 1000)
     return () => {
-      clearInterval(interval)
-      checking.current = false
+      stopped = true
+      mounted.current = false
+      clearTimeout(pollTimer)
       if (pageState.onDone === finished) pageState.onDone = null
-      ++seq.current
       clearTimeout(timer)
       window.removeEventListener('focus', schedule)
       if (typeof off === 'function') off()
     }
-  }, [])
+  }, [store])
+  React.useLayoutEffect(() => {
+    const el = body.current
+    Object.assign(pageState, { q, category, status, page, tab })
+    el.scrollTop = pageState.scroll
+    return () => {
+      pageState.scroll = el.scrollTop
+    }
+  }, [pageState, q, category, status, page, tab])
   useEffect(() => {
-    go(1)
-  }, [q, status, category])
-  useEffect(() => {
-    const list = rows
-    if (status && !list.some((r) => r.status === status)) select('')
-    if (category && !list.some((r) => r.category === category)) filter('')
-  }, [state.rows, copies])
-  useEffect(() => {
+    if (!state.verified) return
+    if (status && !rows.some((r) => r.status === status)) select('')
+    if (category && !rows.some((r) => r.category === category)) filter('')
+  }, [state.rows, copies, state.verified])
+  function navigate(value, update) {
+    if (update !== go) go(1)
     body.current.scrollTop = 0
-  }, [page, q, status, category, tab])
-
-  const blocked = busy || state.loading || !!state.error
+    update(value)
+  }
+  const blocked = busy || !state.verified || manual
   const justLocal = state.bundles.filter(
     (b) => b.installed && local(b) && b.name.startsWith('@yesgo-dsh/') && b.name !== id,
   )
@@ -283,7 +246,7 @@ function Page({ ctx }) {
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
     current = Math.min(page, pages)
-  const updates = state.rows.filter((r) => r.action === '更新')
+  const updates = state.rows.filter((r) => r.action === '更新' || r.lastUpdate)
   const details = (row) => open({ type: 'detail', row })
   const confirm = (row, action) => open({ type: 'confirm', row, action })
   const official = (row) => {
@@ -294,7 +257,7 @@ function Page({ ctx }) {
     else navigation.openList()
   }
   async function execute(requests) {
-    if (blocked || pageState.busy) return
+    if (blocked || !store.read().verified || pageState.busy) return
     close()
     lock(true)
     pageState.busy = true
@@ -303,7 +266,7 @@ function Page({ ctx }) {
       for (const { row, action } of requests) {
         report('正在' + action + ' ' + row.title + '…')
         try {
-          const item = state.items.find((x) => x.name === row.name)
+          const item = store.read().items.find((x) => x.name === row.name)
           if (!item) throw Error('清单已变化，请重新检查')
           results.push(row.title + ' · ' + (await change(api, item, row, action)))
         } catch (e) {
@@ -311,6 +274,7 @@ function Page({ ctx }) {
         }
       }
     } finally {
+      await store.refresh('changed')
       pageState.busy = false
       pageState.result = results.join(' / ')
       pageState.onDone?.()
@@ -340,9 +304,13 @@ function Page({ ctx }) {
     if (row.isLink) return <button onClick={() => official(row)}>在 DSH 中查看</button>
     return (
       <>
-        {!row.withdrawn && row.sources?.[row.version] && (
-          <button onClick={() => open({ type: 'create', row })}>编辑</button>
-        )}
+        {state.verified &&
+          state.rows.includes(row) &&
+          !row.withdrawn &&
+          row.sources &&
+          Object.keys(row.sources).length > 0 && (
+            <button onClick={() => open({ type: 'create', row })}>编辑</button>
+          )}
         {row.action ? (
           <button disabled={blocked} className="primary" onClick={() => confirm(row, row.action)}>
             {row.action}
@@ -358,10 +326,13 @@ function Page({ ctx }) {
       </>
     )
   }
-  const row = modal?.row
+  const row =
+    modal?.type === 'detail' && !modal.row.copy && !modal.row.isLink
+      ? (state.rows.find((x) => x.name === modal.row.name) ?? modal.row)
+      : modal?.row
   const noResults = q || category || status
   const choose = (value, update, field, label) => (
-    <select aria-label={label} value={value} onChange={(e) => update(e.target.value)}>
+    <select aria-label={label} value={value} onChange={(e) => navigate(e.target.value, update)}>
       <option value="">{label}</option>
       {[...new Set(rows.map((r) => r[field]))].map((v) => (
         <option key={v}>{v}</option>
@@ -380,18 +351,27 @@ function Page({ ctx }) {
           <p>增强企业 AI 能力，从技能市场开始</p>
         </div>
         <div className="ym-updates">
-          <button className="primary" onClick={() => refresh(true)} disabled={busy || state.loading}>
-            技能更新
+          <button className="primary" onClick={checkUpdates} disabled={busy || manual} aria-busy={manual}>
+            {manual ? '检查中…' : '技能更新'}
             {updates.length > 0 && <b>{updates.length}</b>}
           </button>
           {updates.length > 0 && !modal && (
             <div className="ym-hover">
               <section>
                 <strong>有 {updates.length} 个插件可更新</strong>
-                {updates.map(r => <div key={r.name} className="ym-version">
-                  <span>{r.title}</span><small>{r.current} → {r.version}</small>
-                </div>)}
-                <p>{state.error ? '上次检查结果，请重试' : '点击「技能更新」后选择「更新」或「全部更新」'}</p>
+                {updates.map((r) => (
+                  <div key={r.name} className="ym-version">
+                    <span>{r.title}</span>
+                    <small>
+                      {r.current} → {r.version}
+                    </small>
+                  </div>
+                ))}
+                <p>
+                  {state.error || updates.some((r) => r.lastUpdate) || !state.verified
+                    ? '上次检查结果，请重试'
+                    : '点击「技能更新」后选择「更新」或「全部更新」'}
+                </p>
               </section>
             </div>
           )}
@@ -414,7 +394,7 @@ function Page({ ctx }) {
               aria-label="搜索"
               type="search"
               value={q}
-              onChange={(e) => search(e.target.value)}
+              onChange={(e) => navigate(e.target.value, search)}
               placeholder={'搜索' + tabs[tab] + '名称、描述或包名'}
             />
           </label>
@@ -422,11 +402,11 @@ function Page({ ctx }) {
           {choose(status, select, 'status', '全部状态')}
           {tab === 'mine' && (
             <>
-              <button className="primary" onClick={() => open({ type: 'create' })}>
+              <button disabled={!state.verified} className="primary" onClick={() => open({ type: 'create' })}>
                 <Icon name="plus" />
                 新建插件
               </button>
-              <Import items={state.items} onRead={edit} report={report} />
+              {state.verified && <Import items={state.items} onRead={edit} report={report} />}
             </>
           )}
         </div>
@@ -435,7 +415,9 @@ function Page({ ctx }) {
         <div className="ym-note" role="status">
           {state.error || note}
           {state.error ? (
-            <button onClick={() => refresh(true)}>重试</button>
+            <button disabled={busy || manual} onClick={checkUpdates}>
+              重试
+            </button>
           ) : (
             !busy && (
               <button
@@ -493,11 +475,9 @@ function Page({ ctx }) {
                     : empty[tab]}
             </strong>
             {noResults ? (
-              <button onClick={reset}>清空筛选</button>
+              <button onClick={() => navigate('', reset)}>清空筛选</button>
             ) : tab === 'mine' ? (
-              <p>
-                新建插件，或从「功能插件」选择「编辑」。下载源码并在本机修改后，选择源码目录导出交付包。
-              </p>
+              <p>新建插件，或从「功能插件」选择「编辑」。下载源码并在本机修改后，选择源码目录导出交付包。</p>
             ) : (
               <p>
                 {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '已批准的条目会显示在这里。'}
@@ -510,11 +490,11 @@ function Page({ ctx }) {
         )}
         {pages > 1 && (
           <div className="ym-pages">
-            <button disabled={current <= 1} onClick={() => go(current - 1)}>
+            <button disabled={current <= 1} onClick={() => navigate(current - 1, go)}>
               上一页
             </button>
             {current} / {pages}
-            <button disabled={current >= pages} onClick={() => go(current + 1)}>
+            <button disabled={current >= pages} onClick={() => navigate(current + 1, go)}>
               下一页
             </button>
           </div>
@@ -568,7 +548,6 @@ function Page({ ctx }) {
             {modal.action === '卸载'
               ? '将从当前 DSH 配置中移除 v' + row.current
               : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
-            {__DEMO__ && '当前为体验版，确认操作会实际修改当前配置。'}
           </p>
           <footer>
             <button onClick={close}>取消</button>
@@ -585,7 +564,30 @@ function Page({ ctx }) {
   )
 }
 function apply(ctx) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, () => <Page ctx={ctx} />))
+  let storage
+  try {
+    storage = window.localStorage
+  } catch {
+    /* memory only */
+  }
+  const session = {
+    store: createStore(ctx.remote.pluginManager, __CATALOG__, { storage }),
+    pageState: {
+      tab: 'plugin',
+      q: '',
+      category: '',
+      status: '',
+      page: 1,
+      scroll: 0,
+      busy: false,
+      result: '',
+      onDone: null,
+    },
+    devCopies: new Map(),
+  }
+  ctx.slots.inject('main', () =>
+    ctx.slots.register({ name: 'main', key: id }, () => <Page ctx={ctx} session={session} />),
+  )
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id, order: 5, label: () => '技能市场' }, Icon),
   )

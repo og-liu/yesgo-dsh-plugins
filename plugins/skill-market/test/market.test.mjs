@@ -1,10 +1,11 @@
+import { fixtureCatalog } from './fixture.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { id, catalog, classify, newer, snapshot, change } from '../src/market.js'
 import { draft } from '../src/drafts.js'
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)))
-const [item] = catalog(read('../preview.json'))
+const [item] = catalog(fixtureCatalog())
 const old = {
   name: item.name,
   version: '0.1.3',
@@ -22,12 +23,12 @@ const api = (bundles = [old], v = version) => ({
   listVersions: async () => ok({ status: 'listed', installed: old.version, versions: [v] }),
 })
 const requested = classify(item, [old])
-test('package identity and separation of demo data', () => {
+test('package identity and valid published catalog', () => {
   assert.equal(read('../package.json').name, id)
   assert.equal(read('../package.json').publishConfig.access, 'public')
   assert.notEqual(read('../package.json').private, true)
   assert.ok(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').includes(id))
-  catalog(read('../catalog.json'))
+  assert.ok(catalog(read('../catalog.json')).length)
   assert.deepEqual(catalog({ schema: 1, items: [] }), [])
 })
 test('bundle and component declare the same packaged icon even with stale exports', () => {
@@ -65,13 +66,14 @@ test('newer npm release alone does not authorize an update or downgrade', async 
   assert.equal(newer('0.1.9', '0.1.10'), false)
   assert.equal(classify({ ...item, version: '0.1.3' }, [{ ...old, version: '0.1.4' }]).action, null)
 })
-test('refreshing preview offers an update from brand 0.1.5 and recognizes the target after installation', async () => {
+test('refreshing catalog offers an update from brand 0.1.5 and recognizes the target after installation', async () => {
   const installed = (v) => ({ ...old, version: v, source: item.name + '@' + v })
   const previous = installed('0.1.5')
   assert.equal(classify({ ...item, version: previous.version }, [previous]).status, '已安装')
   assert.equal(item.sources[item.version].commit, item.commit)
   const manager = api([previous])
-  manager.listVersions = async () => ok({ status: 'listed', installed: previous.version, versions: [version] })
+  manager.listVersions = async () =>
+    ok({ status: 'listed', installed: previous.version, versions: [version] })
   const [row] = (await snapshot(manager, [item])).rows
   assert.equal(row.status, '可更新')
   assert.equal(row.action, '更新')
@@ -98,10 +100,7 @@ test('conflicts, dev links, unknown history and non-registry sources block write
     assert.equal(row.removable, false)
   }
   assert.equal(classify(item, [{ name: 'yesgo-dsh-brand', enabled: true }]).status, '旧包冲突')
-  await assert.rejects(
-    change(api([{ ...old, source: 'link:/dev' }]), item, requested, '更新'),
-    /状态已变化/,
-  )
+  await assert.rejects(change(api([{ ...old, source: 'link:/dev' }]), item, requested, '更新'), /状态已变化/)
 })
 test('only a compatible approved target permits update', async () => {
   const row = async (v) => (await snapshot(api([old], v), [item])).rows[0]

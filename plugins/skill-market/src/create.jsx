@@ -18,7 +18,9 @@ export function Create({ row, items, bundles, onRead }) {
   const [slug, setSlug] = React.useState('')
   const [error, report] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const [version, select] = React.useState(row?.sources?.[row.current] ? row.current : row?.version)
+  const [version, select] = React.useState(
+    row?.sources?.[row.current] ? row.current : row?.history.findLast((v) => row.sources[v]),
+  )
   const active = React.useRef(true)
   React.useEffect(() => {
     active.current = true

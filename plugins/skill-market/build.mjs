@@ -5,22 +5,16 @@ import { catalog, id } from './src/market.js'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
-const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
-const demo =
-  process.argv.includes('--demo') ||
-  (process.argv.includes('--package') && ['0.1.0', '0.2.0', '0.2.1', '0.3.0', '0.3.1'].includes(manifest.version))
-const data = JSON.parse(readFileSync(demo ? 'preview.json' : 'catalog.json', 'utf8'))
-catalog(data)
-if (data.remote && new URL(data.remote).protocol !== 'https:') throw Error('Remote catalog must use HTTPS')
-if (demo)
-  data.remote =
-    'https://raw.githubusercontent.com/og-liu/yesgo-dsh-plugins/feat/skill-market/plugins/skill-market/preview.json'
-// Only embed reviewed public blobs whose hash matches the preview manifest.
+const data = JSON.parse(readFileSync('catalog.json', 'utf8'))
+if (!catalog(data).length) throw Error('不能打包空市场')
+data.remote =
+  'https://raw.githubusercontent.com/og-liu/yesgo-dsh-plugins/main/plugins/skill-market/catalog.json'
+// Only embed reviewed public blobs whose hash matches the generated catalog.
 // A shallow checkout can fetch missing historical files at runtime.
 const logo = readFileSync('assets/default-logo.png')
 const digest = (b) => createHash('sha256').update(b).digest('hex')
 const cache = { [digest(logo)]: logo.toString('base64') }
-if (demo) {
+{
   const brand = data.items.find((i) => i.name === '@yesgo-dsh/brand')
   for (const { commit, files } of Object.values(brand?.sources ?? {})) {
     for (const [path, hash] of Object.entries(files)) {
@@ -51,7 +45,6 @@ await build({
   define: {
     __CACHE__: JSON.stringify(cache),
     __LOGO__: JSON.stringify(digest(logo)),
-    __DEMO__: String(demo),
     __CATALOG__: JSON.stringify(data),
   },
   banner: {

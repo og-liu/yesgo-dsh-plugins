@@ -80,3 +80,12 @@ jobs:
             if (pkg.name !== "@yesgo-dsh/brand" || pkg.version !== process.env.REQUESTED) process.exit(1)
           '
           npm publish ./brand.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/
+
+  refresh-catalog:
+    needs: publish
+    uses: ./.github/workflows/catalog.yml
+    permissions:
+      contents: write
+    with:
+      package: '@yesgo-dsh/${{ inputs.plugin }}'
+      version: ${{ inputs.version }}

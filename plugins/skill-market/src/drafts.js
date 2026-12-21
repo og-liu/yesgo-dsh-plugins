@@ -15,7 +15,12 @@ export async function hash(value) {
 }
 export function validateSources(item) {
   if (item.sources === undefined) return
-  if (!item.commit || !item.sources || typeof item.sources !== 'object' || Array.isArray(item.sources))
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.directory ?? '') ||
+    !item.sources ||
+    typeof item.sources !== 'object' ||
+    Array.isArray(item.sources)
+  )
     throw Error('源码清单无效')
   for (const [version, source] of Object.entries(item.sources)) {
     const entries = Object.entries(source?.files ?? {})
@@ -99,6 +104,12 @@ export function starter(slug, title, logo) {
     name,
     version,
     description: title.trim(),
+    yesgo: { title: title.trim(), kind: 'plugin', category: '通用', order: 100 },
+    repository: {
+      type: 'git',
+      url: 'git+https://github.com/og-liu/yesgo-dsh-plugins.git',
+      directory: 'plugins/' + slug,
+    },
     type: 'module',
     private: true,
     icon: './assets/default-logo.png',
