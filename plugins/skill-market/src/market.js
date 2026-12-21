@@ -62,11 +62,12 @@ export function classify(item, bundles) {
   if (!b) return item.withdrawn ? null : { ...row, status: '未安装', action: '安装' }
   if (local(b)) return block('本地副本')
   if (b.error || b.availability !== 'profile') return block('安装异常')
+  if (b.readOnlyReason) return block('只读')
   if (b.update !== 'registry' || !b.source?.startsWith(item.name + '@') || !item.history.includes(b.version))
     return block('来源待核实')
-  row.removable = b.removable === true && !b.readOnlyReason
+  row.removable = b.removable === true
   if (item.withdrawn) return block('已下架')
-  row.canEnable = b.enabled === false && !b.readOnlyReason
+  row.canEnable = b.enabled === false
   if (newer(item.version, b.version)) return { ...row, status: '待检查', action: null }
   return block('已安装')
 }
@@ -127,6 +128,7 @@ export async function change(api, item, requested, action) {
   if (
     !allowed ||
     requested.name !== row.name ||
+    requested.kind !== row.kind ||
     requested.current !== row.current ||
     requested.version !== row.version
   )

@@ -3,7 +3,7 @@ import { catalog, fetchCatalog, snapshot, validateRefresh } from './market.js'
 export const interval = 30 * 60 * 1000
 const cacheKey = 'yesgo.market.v1'
 const pending = ['检查失败', '版本未找到', '版本不可用']
-const excluded = ['来源待核实', '安装异常', '旧包冲突', '本地副本', '已下架']
+const excluded = ['来源待核实', '安装异常', '旧包冲突', '本地副本', '只读', '已下架']
 
 // Only persist public catalog data and minimal display hints. Never persist local
 // paths, raw DSH responses, development files, commands or pending confirmations.
@@ -90,11 +90,14 @@ export function createStore(api, builtin, { storage, now = Date.now, request } =
     state = { ...state, ...patch }
     listeners.forEach((fn) => fn())
   }
-  async function read(online) {
+  async function read(online, manual) {
     const previous = items
     set({ refreshing: true })
     try {
-      const next = online ? await fetchCatalog(builtin.remote, previous, request) : previous
+      // GitHub's edge may serve the pre-release index even with cache: 'no-store'.
+      // Give explicit checks their own URL without changing the polling schedule.
+      const url = manual ? builtin.remote + '?check=' + now() : builtin.remote
+      const next = online ? await fetchCatalog(url, previous, request) : previous
       const result = await snapshot(api, next, online ? [] : state.rows)
       // A transient DSH lookup error must not erase a previously verified badge.
       // Keep the hint read-only. No stale row enters the batch update set.
@@ -147,7 +150,7 @@ export function createStore(api, builtin, { storage, now = Date.now, request } =
     }
     const job = { online }
     active = job
-    job.promise = read(online).finally(() => {
+    job.promise = read(online, mode === 'manual').finally(() => {
       active = null
     })
     return job.promise

@@ -48,6 +48,29 @@ function setup() {
     })
   return x
 }
+test('manual retry requests a fresh index and keeps stale history read-only until verified', async () => {
+  const builtin = fixtureCatalog()
+  builtin.remote = 'https://example.invalid/catalog.json'
+  const stale = structuredClone(builtin)
+  stale.items[0].history.pop()
+  stale.items[0].version = '0.1.5'
+  delete stale.items[0].sources['0.1.6']
+  stale.items[0].commit = stale.items[0].sources['0.1.5'].commit
+  const urls = []
+  const store = createStore({ listBundles: () => ({ ok: true, value: [] }) }, builtin, {
+    now: () => 42,
+    request: async (url) => {
+      urls.push(url)
+      return Response.json(url === builtin.remote ? stale : builtin)
+    },
+  })
+  await store.refresh()
+  assert.equal(store.read().verified, false)
+  await store.refresh('manual')
+  assert.equal(store.read().verified, true)
+  assert.deepEqual(urls, [builtin.remote, builtin.remote + '?check=42'])
+})
+
 test('switching panels retains rows and badge without repeated remote requests', async () => {
   const x = setup(),
     store = x.make()

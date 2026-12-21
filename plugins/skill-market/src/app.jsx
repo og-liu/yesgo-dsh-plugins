@@ -1,10 +1,11 @@
-import { cardActions, cardStatus } from './card.js'
+import { cardActions, cardStatus, matchesStatus, statusOptions } from './card.js'
 import { id, local } from './market.js'
-import { createOperations } from './operations.js'
+import { bulkTargets, createOperations } from './operations.js'
 import { createStore, interval } from './store.js'
 import { Import, Delivery } from './develop.jsx'
 import { Create, downloadSource } from './create.jsx'
 import { Icon } from './icons.jsx'
+import { StatusFilter } from './status-filter.jsx'
 import css from './style.css'
 
 const { useState, useEffect, useRef } = React
@@ -93,6 +94,53 @@ function Summary({ modal, close, execute, blocked }) {
   )
 }
 
+function BulkActions({ targets, visible, blocked, open, pending, close, execute }) {
+  if (!targets) return null
+  if (pending) {
+    const { action, rows } = pending
+    const current = targets[action]
+    const changed = current.length !== rows.length || current.some((row, i) =>
+      row.name !== rows[i].name || row.current !== rows[i].current || row.version !== rows[i].version,
+    )
+    const hidden = rows.filter((row) => !visible.some((r) => r.name === row.name)).length
+    return (
+      <div className="ym-bulk ym-ask" role="group" aria-label={'确认一键' + action}>
+        <span role="status">
+          {changed ? '列表已变化，请重新选择' : (
+            <>
+              确定{action}本栏 {rows.length} 项？
+              {hidden > 0 && <em>含未显示的 {hidden} 项</em>}
+            </>
+          )}
+        </span>
+        <button
+          className="primary"
+          disabled={blocked || changed}
+          onClick={() => execute(rows.map((row) => ({ row, action })))}
+        >
+          确认{action}
+        </button>
+        <button onClick={close}>取消</button>
+      </div>
+    )
+  }
+  return (
+    <div className="ym-bulk" role="group" aria-label="本栏批量操作">
+      {Object.entries(targets).map(([action, rows]) => (
+        <button
+          key={action}
+          className={action === '更新' && rows.length ? 'primary' : ''}
+          disabled={blocked || !rows.length}
+          title={rows.length ? action + '本栏全部符合条件的 ' + rows.length + ' 项，不受筛选和分页影响' : '本栏暂无可' + action + '的项目'}
+          onClick={() => open({ type: 'bulk', action, rows })}
+        >
+          一键{action}{rows.length > 0 && '（' + rows.length + '）'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function OperationNotice({ notice, dismiss }) {
   useEffect(() => {
     if (notice.kind !== 'success') return
@@ -156,6 +204,7 @@ function Page({ ctx, session }) {
   }
   async function checkUpdates() {
     if (manual || operations.read()?.busy) return
+    close()
     report('')
     setManual(true)
     const result = await store.refresh('manual')
@@ -199,10 +248,10 @@ function Page({ ctx, session }) {
     }
   }, [pageState, q, status, page, tab])
   useEffect(() => {
-    if (!state.verified) return
-    if (status && !rows.some((r) => cardStatus(r) === status)) select('')
-  }, [state.rows, copies, state.verified])
+    if (tab === 'mine' && state.verified && status && !rows.some((r) => matchesStatus(r, status))) select('')
+  }, [tab, status, state.rows, copies, state.verified])
   function navigate(value, update) {
+    close()
     if (update !== go) go(1)
     body.current.scrollTop = 0
     update(value)
@@ -249,11 +298,12 @@ function Page({ ctx, session }) {
   const rows = tab === 'mine' ? drafts : state.rows.filter((r) => r.kind === tab)
   const filtered = rows.filter(
     (r) =>
-      (!status || status === cardStatus(r)) &&
+      matchesStatus(r, status) &&
       [r.title, r.name, r.description].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
     current = Math.min(page, pages)
+  const visible = filtered.slice((current - 1) * pageSize, current * pageSize)
   const updates = state.rows.filter((r) => r.action === '更新' || r.lastUpdate)
   const details = (row) => open({ type: 'detail', row })
   const confirm = (row, action) => open({ type: 'confirm', row, action })
@@ -377,12 +427,20 @@ function Page({ ctx, session }) {
               placeholder={'搜索' + tabs[tab] + '名称、描述或包名'}
             />
           </label>
-          <select aria-label="全部状态" value={status} onChange={(e) => navigate(e.target.value, select)}>
-            <option value="">全部状态</option>
-            {[...new Set(rows.map(cardStatus))].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          <StatusFilter
+            value={status}
+            options={statusOptions(tab, rows)}
+            onSelect={(value) => navigate(value, select)}
+          />
+          <BulkActions
+            targets={bulkTargets(tab, state.verified ? rows : [])}
+            visible={visible}
+            blocked={blocked || state.refreshing}
+            open={open}
+            pending={modal?.type === 'bulk' ? modal : null}
+            close={close}
+            execute={execute}
+          />
           {tab === 'mine' && (
             <>
               <button disabled={!state.verified} className="primary" onClick={() => open({ type: 'create' })}>
@@ -412,7 +470,7 @@ function Page({ ctx, session }) {
       <main ref={body}>
         {filtered.length > 0 ? (
           <div className="ym-grid">
-            {filtered.slice((current - 1) * pageSize, current * pageSize).map((r) => (
+            {visible.map((r) => (
               <article key={r.name + Boolean(r.copy)}>
                 <button className="ym-face" onClick={() => details(r)} aria-label={'查看' + r.title + '详情'}>
                   <span className="ym-icon">

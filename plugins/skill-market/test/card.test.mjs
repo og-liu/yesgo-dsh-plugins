@@ -1,9 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardActions, cardStatus } from '../src/card.js'
+import { cardActions, cardStatus, matchesStatus, statusOptions } from '../src/card.js'
 
 const source = { sources: { '1.0.0': {} } }
 const upgrade = { ...source, status: '可更新', current: '1.0.0', action: '更新', removable: true }
+test('market filter choices stay fixed for empty and single-status tabs, drafts retain their own states', () => {
+  const choices = ['已安装', '未安装', '可更新']
+  assert.deepEqual(statusOptions('staff', []), choices)
+  assert.deepEqual(statusOptions('plugin', [{ installed: true }]), choices)
+  assert.deepEqual(statusOptions('mine', [{ isLink: true, status: '本地链接' }]), ['本地链接'])
+  const rows = [upgrade, { installed: true }, { installed: false }]
+  const filter = (choice) => rows.filter((row) => matchesStatus(row, choice))
+  assert.deepEqual(filter(''), rows)
+  assert.deepEqual(filter('已安装'), rows.slice(0, 2))
+  assert.deepEqual(filter('未安装'), [rows[2]])
+  assert.deepEqual(filter('可更新'), [upgrade])
+})
 test('market cards keep install, remove and edit capabilities independent', () => {
   assert.deepEqual(cardActions({ ...source, status: '未安装', action: '安装' }, false), {
     primary: '安装', canApply: true, canRemove: false, canEdit: true,

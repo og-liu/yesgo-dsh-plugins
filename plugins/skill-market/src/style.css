@@ -163,6 +163,7 @@
   align-items: center;
   gap: 8px;
   flex: 1 1 200px;
+  min-width: 0;
   border: 1px solid transparent;
   border-radius: 8px;
   background: var(--soft);
@@ -177,6 +178,7 @@
 }
 .ym-root .ym-bar input[type='search'] {
   border: none;
+  min-width: 0;
   width: 100%;
   background: transparent;
   height: 34px;
@@ -186,8 +188,122 @@
 .ym-root .ym-bar input[type='search']:focus-visible {
   outline: none;
 }
-.ym-root .ym-bar select {
-  min-width: 100px;
+.ym-root .ym-filter {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+}
+.ym-root .ym-filter button {
+  height: 32px;
+  min-height: 32px;
+  gap: 6px;
+  border: 0;
+  padding: 0 12px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  transition: background 150ms, color 150ms;
+}
+.ym-root .ym-filter > button {
+  display: flex;
+  max-width: 100%;
+}
+.ym-filter button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ym-filter button svg {
+  flex: none;
+  stroke-width: 2.2;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
+}
+.ym-filter [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ym-root .ym-filter button:enabled:hover,
+.ym-root .ym-filter button[aria-expanded='true'],
+.ym-root .ym-filter [role='option']:focus {
+  background: var(--soft);
+  color: var(--ink);
+}
+.ym-root .ym-filter [role='listbox'] {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: max(100%, 168px);
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px #11182724;
+  transform-origin: top left;
+  transition: opacity 160ms, transform 180ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
+}
+.ym-filter [role='listbox'][aria-hidden='true'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(.985);
+  transition-delay: 0s, 0s, 160ms;
+}
+.ym-root .ym-filter [role='option'] {
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 7px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.ym-root .ym-filter [role='option']:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.ym-root .ym-filter button[aria-selected='true']:enabled {
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ym-filter [aria-selected='true']::after {
+  content: '✓';
+  color: var(--blue);
+}
+.ym-root .ym-bulk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+  margin-left: auto;
+  font-size: 13px;
+}
+.ym-root .ym-bulk button {
+  min-height: 32px;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ym-root .ym-bulk button:not(.primary) {
+  background: transparent;
+}
+.ym-root .ym-bulk button:not(.primary):enabled:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.ym-root .ym-bulk button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.ym-root .ym-ask span {
+  margin-right: 4px;
+}
+.ym-root .ym-ask em {
+  color: var(--muted);
+  font-style: normal;
+  display: inline-block;
 }
 .ym-root .ym-btn {
   position: relative;
@@ -417,6 +533,39 @@
   background: var(--paper);
   margin-top: 5px;
 }
+@container (max-width: 740px) {
+  .ym-root .ym-bar:has(.ym-bulk) label:first-child {
+    flex-basis: 100%;
+  }
+  .ym-root .ym-bulk button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 520px) {
+  .ym-root .ym-bar:has(.ym-bulk) label:first-child {
+    flex: 1 1 120px;
+  }
+  .ym-root .ym-bar:has(.ym-bulk) [role='listbox'] {
+    left: auto;
+    right: 0;
+    transform-origin: top right;
+  }
+  .ym-root .ym-bulk {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding-left: 0;
+    border-left: none;
+    gap: 2px;
+  }
+  .ym-root .ym-bulk button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .ym-root .ym-ask span {
+    flex: 1 1 110px;
+  }
+}
 @container (max-width: 300px) {
   .ym-root article {
     padding-inline: 10px;
@@ -448,9 +597,6 @@
   }
   .ym-root .ym-bar label:first-child {
     flex-basis: 100%;
-  }
-  .ym-root .ym-bar select {
-    flex: 1;
   }
 }
 .ym-root .ym-updates { position:relative; margin-left:auto; flex:none }
@@ -514,4 +660,5 @@
 @keyframes ym-spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) {
   .ym-spinner { animation: none }
+  .ym-root .ym-filter :is(button, svg, [role='listbox']) { transition: none }
 }
