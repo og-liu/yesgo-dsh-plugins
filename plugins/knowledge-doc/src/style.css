@@ -1,0 +1,581 @@
+.kd {
+  --blue: #3269e8;
+  --bg: var(--dsw-alias-bg-base, #fff);
+  --ink: var(--dsw-alias-label-primary, #1a2638);
+  --muted: var(--dsw-alias-label-secondary, #647187);
+  --line: var(--dsw-alias-border-l2, #e0e6ed);
+  --soft: color-mix(in srgb, var(--ink) 4%, var(--bg));
+  --tint: color-mix(in srgb, var(--blue) 9%, var(--bg));
+  --pad: clamp(14px, 3%, 34px);
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.kd * {
+  box-sizing: border-box;
+}
+.kd :is(dialog, button, select, input, textarea) {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  margin: 0;
+}
+.kd svg {
+  flex: none;
+}
+.kd button,
+.kd select,
+.kd input:not([type='checkbox']),
+.kd textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-height: 35px;
+  padding: 6px 11px;
+  outline-offset: 2px;
+}
+.kd button {
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 500;
+  transition:
+    background 0.13s,
+    color 0.13s;
+}
+.kd button:hover:not(:disabled) {
+  background: var(--tint);
+  color: var(--blue);
+}
+.kd button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.kd button.primary,
+.kd button.danger {
+  background: var(--blue);
+  color: white;
+  border-color: transparent;
+}
+.kd button.primary:hover:not(:disabled) {
+  color: #fff;
+  background: #2057d5;
+}
+.kd button.danger {
+  background: #cf4247;
+}
+.kd button.danger:hover:not(:disabled) {
+  background: #b92a36;
+  color: white;
+}
+.kd select {
+  cursor: pointer;
+  max-width: 168px;
+  text-overflow: ellipsis;
+}
+.kd :is(input, textarea, select):focus {
+  outline: 2px solid color-mix(in srgb, var(--blue) 25%, transparent);
+  border-color: var(--blue);
+}
+.kd p,
+.kd h2 {
+  margin: 0;
+  color: inherit;
+}
+.kd small,
+.kd p,
+.kd .kd-note {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.kd .kd-head,
+.kd .kd-actions,
+.kd .kd-bar,
+.kd .kd-tools,
+.kd dialog header,
+.kd dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kd .kd-head {
+  padding: 22px var(--pad) 15px;
+  gap: 13px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.kd .kd-head h2 {
+  font-size: 19px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+.kd .kd-head p {
+  margin-top: 3px;
+}
+.kd .kd-brand,
+.kd .kd-file {
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+  background: var(--tint);
+  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.kd .kd-head .kd-actions {
+  margin-left: auto;
+}
+.kd .kd-tools {
+  flex-wrap: wrap;
+  margin: 18px var(--pad) 14px;
+}
+.kd .kd-search {
+  position: relative;
+  flex: 1 1 226px;
+  max-width: 480px;
+}
+.kd .kd-search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.kd .kd-search input[type='search'] {
+  padding-left: 37px;
+  width: 100%;
+}
+.kd .kd-filter {
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--soft);
+  display: inline-flex;
+  gap: 2px;
+}
+.kd .kd-filter button {
+  border: none;
+  min-height: 30px;
+  line-height: 20px;
+  padding: 4px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  background: none;
+}
+.kd .kd-filter button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--blue);
+  box-shadow: 0 1px 4px #10182c18;
+}
+.kd .kd-tools small {
+  margin-left: auto;
+}
+.kd .kd-icon {
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  color: var(--muted);
+  min-height: 30px;
+  min-width: 30px;
+}
+.kd .kd-view {
+  margin: 0 var(--pad) 22px;
+  overflow: auto;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.kd .kd-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 255px;
+  padding: 20px;
+  text-align: center;
+}
+.kd .kd-empty strong {
+  font-size: 17px;
+}
+.kd .kd-stack {
+  position: relative;
+  color: var(--blue);
+  width: 60px;
+  height: 66px;
+  border-radius: 12px;
+  background: var(--tint);
+  box-shadow: -9px 4px 0 var(--soft);
+  display: grid;
+  place-items: center;
+  transform: rotate(5deg);
+  margin-bottom: 13px;
+}
+.kd .kd-empty button {
+  margin-top: 8px;
+  color: var(--blue);
+  padding-inline: 18px;
+}
+.kd .kd-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kd .kd-table :is(th, td) {
+  padding: 13px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  vertical-align: middle;
+  text-align: left;
+}
+.kd .kd-table th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  font-weight: 550;
+  z-index: 2;
+  padding-block: 11px;
+}
+.kd .kd-table :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-left: 18px;
+  box-shadow: 1px 0 var(--line);
+}
+.kd .kd-table th:first-child {
+  z-index: 3;
+}
+.kd .kd-table tr:hover td {
+  background: color-mix(in srgb, var(--blue) 3%, var(--bg));
+}
+.kd .kd-table .kd-actions {
+  gap: 2px;
+}
+.kd .kd-table .kd-actions button:last-child:hover {
+  color: #d34444;
+  background: #e74b4310;
+}
+.kd .kd-link {
+  border: none;
+  color: inherit;
+  padding: 2px;
+  background: transparent;
+  min-height: 30px;
+  max-width: 160px;
+}
+.kd .kd-link span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd .kd-file {
+  width: 30px;
+  height: 34px;
+  border-radius: 7px;
+}
+.kd .kd-file:is(.xlsx, .xls, .csv) {
+  background: #13ad8015;
+  color: #0c9962;
+}
+.kd .kd-file.pdf {
+  background: #df534415;
+  color: #d44b39;
+}
+.kd .kd-file:is(.ppt, .pptx) {
+  background: #ff923522;
+  color: #dd761b;
+}
+.kd .kd-type {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--soft);
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.kd .kd-name {
+  max-width: clamp(168px, 23cqw, 345px);
+  color: var(--ink);
+  font-size: 14px;
+  gap: 9px;
+}
+.kd .kd-state {
+  font-size: 12px;
+  min-height: 28px;
+  border: none;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--soft);
+}
+.kd .kd-state.active {
+  background: #14b17a15;
+  color: #0a9967;
+}
+.kd .kd-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.kd .kd-more {
+  display: flex;
+  margin: 12px auto;
+}
+.kd .kd-warn {
+  color: #bc7715;
+  font-size: 12px;
+  display: block;
+}
+.kd .kd-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: #202d43;
+  color: white;
+  padding: 10px 18px;
+  border-radius: 9px;
+  box-shadow: 0 5px 20px #0002;
+}
+.kd .kd-alert {
+  color: #ce4646;
+  border-radius: 8px;
+  background: #d4464610;
+  margin: 8px var(--pad);
+  padding: 10px;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow: auto;
+}
+.kd dialog {
+  border: none;
+  margin: auto;
+  padding: 0;
+  border-radius: 16px;
+  box-shadow: 0 20px 90px #10244636;
+  width: min(485px, 94vw);
+  max-height: 89vh;
+  overflow: hidden;
+  color: var(--ink);
+}
+.kd dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.kd dialog.kd-wide {
+  width: min(800px, 94vw);
+}
+.kd dialog::backdrop {
+  background: rgba(12, 23, 44, 0.38);
+}
+.kd dialog header,
+.kd dialog footer {
+  flex: none;
+  padding: 15px 21px;
+}
+.kd dialog header {
+  font-size: 17px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.kd dialog footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.kd dialog footer span {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+.kd dialog fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow: auto;
+  border: none;
+  padding: 20px 22px;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.kd fieldset > * {
+  flex: none;
+}
+.kd dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.kd dialog textarea {
+  resize: vertical;
+  line-height: 1.65;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+.kd dialog :is(input:not([type='checkbox']), textarea) {
+  font-size: 14px;
+  width: 100%;
+  background: transparent;
+}
+.kd dialog .kd-manuscript {
+  min-height: 37vh;
+}
+.kd .kd-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.kd .kd-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.kd .kd-files {
+  overflow: auto;
+  max-height: 200px;
+}
+.kd .kd-files .kd-bar span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.kd dialog .kd-drop {
+  color: var(--blue);
+  align-items: center;
+  cursor: pointer;
+  padding: 28px 12px;
+  border-radius: 10px;
+  background: var(--tint);
+  border: 1px dashed var(--blue);
+}
+.kd .kd-drop input {
+  display: none;
+}
+.kd .kd-pick {
+  max-height: 230px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px;
+}
+.kd dialog .kd-pick label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.kd .kd-pick label:hover,
+.kd .kd-pick label:has(:checked) {
+  background: var(--tint);
+}
+.kd .kd-pick input {
+  accent-color: var(--blue);
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.kd .kd-pick small {
+  margin-left: 10px;
+}
+.kd .kd-options {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.kd .kd-options button {
+  white-space: normal;
+  font-size: 12px;
+  background: var(--soft);
+  border: none;
+  min-height: 26px;
+  text-align: left;
+}
+.kd dialog iframe {
+  width: 100%;
+  height: 45vh;
+  border: 0;
+}
+.kd dialog img {
+  max-width: 100%;
+  max-height: 44vh;
+  object-fit: contain;
+}
+.kd .kd-office {
+  max-height: 52vh;
+  overflow: auto;
+}
+.kd .kd-office > div {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.kd .kd-office label {
+  flex: 1;
+}
+.kd .kd-excel label {
+  min-width: 148px;
+}
+.kd .kd-excel textarea[readonly] {
+  background: var(--soft);
+}
+@container (max-width:700px) {
+  .kd .kd-head {
+    gap: 9px;
+    padding-top: 14px;
+  }
+  .kd .kd-head .kd-actions {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .kd .kd-tools {
+    gap: 6px;
+    margin-block: 12px;
+  }
+  .kd .kd-search {
+    max-width: none;
+  }
+  .kd .kd-filter button {
+    padding-inline: 8px;
+  }
+  .kd .kd-name {
+    max-width: 145px;
+  }
+  .kd .kd-table :is(td, th):first-child {
+    padding-left: 8px;
+  }
+}
+@media (max-width: 540px) {
+  .kd .kd-pair {
+    grid-template-columns: 1fr;
+  }
+  .kd dialog header,
+  .kd dialog footer {
+    padding: 12px;
+  }
+}

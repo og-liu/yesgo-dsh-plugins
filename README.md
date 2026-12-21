@@ -7,6 +7,7 @@
 | [品牌配置](plugins/brand/) | `@yesgo-dsh/brand` | 自定义侧栏、首页品牌和欢迎语 |
 | [技能市场](plugins/skill-market/) | `@yesgo-dsh/skill-market` | 浏览受控目录、管理更新、导出源码 |
 | [文档兔](plugins/doc-expert/) | `@yesgo-dsh/doc-expert` | 整理制度、操作手册和企业知识文档，交付 Markdown 文件 |
+| [知识文档](plugins/knowledge-doc/) | `@yesgo-dsh/knowledge-doc` | 管理企业资料，支持文档兔入库、按岗位和功能授权引用 |
 
 ## 开发与交付
 

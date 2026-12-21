@@ -1,0 +1,3 @@
+- insert:
+    - id: yesgo-knowledge-doc
+      name: '@yesgo-dsh/knowledge-doc'
