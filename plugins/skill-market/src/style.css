@@ -1,0 +1,427 @@
+.ym-root {
+  --blue: #3068e9;
+  --paper: var(--dsw-alias-bg-base, #fff);
+  --ink: var(--dsw-alias-label-primary, #192432);
+  --muted: var(--dsw-alias-label-secondary, #626d80);
+  --line: var(--dsw-alias-border-l2, #e2e6ee);
+  --soft: color-mix(in srgb, var(--ink) 4%, var(--paper));
+  --tint: color-mix(in srgb, var(--blue) 9%, var(--paper));
+  --pad: clamp(16px, 3%, 38px);
+  container-type: inline-size;
+  color: var(--ink);
+  background: var(--paper);
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ym-root * {
+  box-sizing: border-box;
+}
+.ym-root :is(button, select, input, textarea, .ym-btn) {
+  font: inherit;
+  color: inherit;
+}
+.ym-root :is(button, select),
+.ym-root .ym-btn {
+  appearance: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 9px;
+  cursor: pointer;
+  min-height: 34px;
+  padding: 5px 12px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.ym-root :is(button, select):hover,
+.ym-root .ym-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.ym-root :is(button, select, input, textarea):focus-visible,
+.ym-root .ym-btn:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.ym-root button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+.ym-root button.primary {
+  background: var(--blue);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 550;
+}
+.ym-root button.primary:hover {
+  color: white;
+  filter: brightness(0.94);
+}
+.ym-root .link {
+  border: 0;
+  color: var(--blue);
+  background: none;
+  padding: 2px 4px;
+}
+.ym-root :is(header, footer, nav, .ym-bar, .ym-note, .ym-pages) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ym-root .ym-head {
+  padding: 26px var(--pad) 20px;
+  gap: 13px;
+}
+.ym-root h1,
+.ym-root p {
+  margin: 0;
+}
+.ym-root h1 {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ym-root h1 small {
+  color: var(--blue);
+  background: var(--tint);
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-weight: 500;
+}
+.ym-root .ym-logo,
+.ym-root .ym-icon,
+.ym-root .ym-empty > span {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--blue);
+  color: white;
+  flex: none;
+}
+.ym-root .ym-head button {
+  margin-left: auto;
+  min-height: 36px;
+}
+.ym-root p,
+.ym-root small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ym-root nav {
+  border-bottom: 1px solid var(--line);
+  gap: 7px;
+  overflow: auto;
+  flex: none;
+  padding: 0 var(--pad);
+}
+.ym-root nav button {
+  color: var(--muted);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 9px 14px 12px;
+  font-size: 14px;
+}
+.ym-root nav button[aria-pressed='true'] {
+  color: var(--blue);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.ym-root b {
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: 11px;
+  font-weight: 550;
+  min-width: 20px;
+  text-align: center;
+  padding: 1px 5px;
+}
+.ym-root button.primary b {
+  color: var(--blue);
+  background: #fff;
+}
+.ym-root .ym-bar {
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  margin: 18px var(--pad) 2px;
+  box-shadow: 0 2px 5px #1b355008;
+}
+.ym-root .ym-bar label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 200px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--soft);
+  color: var(--muted);
+  padding: 0 10px;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.ym-root .ym-bar label:first-child:focus-within {
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+  background: var(--paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.ym-root .ym-bar input[type='search'] {
+  border: none;
+  width: 100%;
+  background: transparent;
+  height: 34px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.ym-root .ym-bar input[type='search']:focus-visible {
+  outline: none;
+}
+.ym-root .ym-bar select {
+  min-width: 100px;
+}
+.ym-root .ym-btn {
+  position: relative;
+  overflow: hidden;
+}
+.ym-root .ym-btn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.ym-root main {
+  flex: 1;
+  overflow: auto;
+  padding: 18px var(--pad);
+  min-height: 0;
+}
+.ym-root .ym-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 275px), 1fr));
+  gap: 15px;
+}
+.ym-root article {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 18px 17px 12px;
+  gap: 13px;
+  transition: 0.16s;
+}
+.ym-root article:hover {
+  border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
+  box-shadow: 0 4px 18px #2445740d;
+}
+.ym-root .ym-face {
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 0;
+  gap: 12px;
+  justify-content: flex-start;
+}
+.ym-root .ym-face span:last-child {
+  min-width: 0;
+}
+.ym-root .ym-face strong,
+.ym-root .ym-face small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ym-root strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.ym-root .ym-face small {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.ym-root .ym-icon,
+.ym-root .ym-empty > span {
+  color: var(--blue);
+  background: var(--tint);
+}
+.ym-root .ym-icon.mine {
+  color: #8953d1;
+  background: #9550e41a;
+}
+.ym-root article p {
+  flex: 1;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+.ym-root article footer {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ym-root article footer button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 4px 9px;
+}
+.ym-root .ym-tag {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--soft);
+  padding: 3px 8px;
+  border-radius: 6px;
+  margin-right: auto;
+}
+.ym-root .ym-tag.update {
+  color: var(--blue);
+  background: var(--tint);
+}
+.ym-root .ym-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  min-height: 70%;
+  text-align: center;
+}
+.ym-root .ym-empty > span {
+  width: 68px;
+  height: 68px;
+  border-radius: 21px;
+  margin-bottom: 6px;
+}
+.ym-root .ym-empty button {
+  display: flex;
+  margin: 8px auto;
+}
+.ym-root .ym-foot {
+  border-top: 1px solid var(--line);
+  padding: 7px var(--pad);
+  font-size: 12px;
+  color: var(--muted);
+}
+.ym-root .ym-foot button {
+  margin-left: auto;
+  font-size: 12px;
+}
+.ym-root .ym-note {
+  margin: 12px var(--pad) 0;
+  padding: 8px 13px;
+  border-radius: 9px;
+  background: var(--tint);
+  font-size: 13px;
+  justify-content: space-between;
+  max-height: 18%;
+  overflow: auto;
+}
+.ym-root .ym-note button,
+.ym-root dialog header button {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+}
+.ym-root .ym-pages {
+  justify-content: center;
+  margin-top: 18px;
+}
+.ym-root dialog {
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  width: min(440px, calc(100vw - 36px));
+  max-height: 85vh;
+  overflow: auto;
+  position: fixed;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: 0 22px 75px #101d3c29;
+}
+.ym-root dialog::backdrop {
+  background: #1b283f52;
+}
+.ym-root dialog section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.ym-root dialog header {
+  justify-content: space-between;
+}
+.ym-root dialog footer {
+  justify-content: flex-end;
+}
+.ym-root dialog a {
+  color: var(--blue);
+}
+.ym-root dialog pre,
+.ym-root dialog code {
+  overflow: auto;
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 10px;
+  max-height: 145px;
+  font-size: 12px;
+}
+.ym-root dialog input:not([type='checkbox']),
+.ym-root dialog textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--paper);
+  margin-top: 5px;
+}
+@container (max-width:580px) {
+  .ym-root .ym-head {
+    padding: 14px 12px;
+    gap: 9px;
+  }
+  .ym-root h1 {
+    font-size: 17px;
+    gap: 5px;
+  }
+  .ym-root .ym-head p,
+  .ym-root .ym-logo {
+    display: none;
+  }
+  .ym-root nav {
+    gap: 0;
+  }
+  .ym-root nav button {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+  .ym-root .ym-bar label:first-child {
+    flex-basis: 100%;
+  }
+  .ym-root .ym-bar select {
+    flex: 1;
+  }
+}
+.ym-root .ym-updates { position:relative; margin-left:auto; flex:none }
+.ym-updates button b { background:#ffffff40; border-radius:16px; padding:1px 9px }
+.ym-hover { display:none; position:absolute; right:0; top:100%; padding-top:7px; width:min(340px,85vw); z-index:15 }
+.ym-updates:hover .ym-hover, .ym-updates:has(:focus-visible) .ym-hover { display:block }
+.ym-hover section { background:var(--paper); border:1px solid var(--line); border-radius:15px; box-shadow:0 10px 30px #10224024; padding:16px; max-height:50vh; overflow:auto }
+.ym-root .ym-hover p { border-top:1px solid var(--line); padding-top:10px; font-size:12px }
+.ym-root .ym-version { display:flex; align-items:center; gap:12px; padding:9px 0; flex-wrap:wrap }
+.ym-version span { flex:1; overflow-wrap:anywhere }
+.ym-version small { font-variant-numeric:tabular-nums }

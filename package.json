@@ -3,6 +3,6 @@
   "private": true,
   "workspaces": ["plugins/*"],
   "scripts": {
-    "test": "npm test --workspaces"
+    "test": "node check-icons.mjs && npm test --workspaces"
   }
 }

@@ -5,8 +5,11 @@
 | 插件 | npm 包名 | 功能 |
 | --- | --- | --- |
 | [品牌配置](plugins/brand/) | `@yesgo-dsh/brand` | 自定义侧栏、首页品牌和欢迎语 |
+| [技能市场](plugins/skill-market/) | `@yesgo-dsh/skill-market` | 浏览受控目录、管理更新、导出源码 |
 
 ## 开发与交付
+
+所有 `@yesgo-dsh/*` 插件在官方 DSH 插件管理器中使用同一图标。复制 `plugins/brand/assets/default-logo.png` 到新包同一路径，同时设置顶层 `icon` 和 `exports["./icon"]` 为 `./assets/default-logo.png`，将 `assets/default-logo.png` 加入 `files`。根目录测试检查入口、打包清单与图片字节。
 
 使用 Node.js 24 和 npm。当前品牌插件无需安装依赖。在仓库根目录运行以下命令。
 
@@ -21,4 +24,10 @@ npm pack --ignore-scripts --workspace=@yesgo-dsh/brand
 
 普通推送和拉取请求只检查和打包。负责人审核通过并为目标 npm 包配置 GitHub Actions 可信发布后，在 `main` 手动运行 [publish.yml](.github/workflows/publish.yml)，选择插件并填写对应版本号。发布任务校验构建产物，再把指定包发布到 npm。新增插件时同步扩充工作流中的允许列表、打包和校验步骤。
 
-安装方法、换包注意事项及兼容性见各插件文档。源码合入、npm 发布和市场上架独立进行。
+安装方法、换包注意事项及兼容性见各插件文档。公共 DSH 业务插件发布到 npm 正式版后由 [catalog.yml](.github/workflows/catalog.yml) 更新市场索引。手动发布由定时任务补齐。
+
+## 技能市场
+
+[查看官方 DSH 插件列表图标](plugins/skill-market/docs/plugins.png) · [查看「我的插件」开发副本](plugins/skill-market/docs/mine.png)
+
+在「功能插件」选「编辑」，从指定版本创建独立副本。修改下载的源码后，在「我的插件」重新选择目录，核对变化并导出给负责人。关闭 DSH 前请下载保存。

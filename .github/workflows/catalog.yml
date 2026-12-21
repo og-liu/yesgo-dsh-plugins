@@ -1,0 +1,60 @@
+name: Refresh YesGo catalog
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
+
+permissions:
+  contents: read
+jobs:
+  catalog:
+    if: github.ref == 'refs/heads/main' && github.repository == 'og-liu/yesgo-dsh-plugins'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: yesgo-market-index
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.x'
+          package-manager-cache: false
+      - name: Generate from npm (retry registry propagation)
+        working-directory: plugins/skill-market
+        env:
+          EXPECTED_PACKAGE: ${{ inputs.package }}
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          for attempt in 1 2 3 4; do
+            if node generate-catalog.mjs; then exit 0; fi
+            sleep $((15 * attempt))
+          done
+          exit 1
+      - run: npm test
+      - name: Commit only the generated index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=plugins/skill-market/catalog.json
+          git diff --quiet -- "$file" && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$file"
+          git diff --cached --check
+          git commit -m "Refresh npm market index" -- "$file"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
