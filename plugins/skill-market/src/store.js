@@ -9,8 +9,9 @@ const excluded = ['来源待核实', '安装异常', '旧包冲突', '本地副�
 // paths, raw DSH responses, development files, commands or pending confirmations.
 function save(storage, state) {
   try {
-    const rows = state.rows.map(({ name, current, status, lastUpdate }) => ({
+    const rows = state.rows.map(({ name, installed, current, status, lastUpdate }) => ({
       name,
+      installed,
       current,
       status,
       lastUpdate,
@@ -31,7 +32,7 @@ function restore(storage, builtin) {
       items.some((i) => !i.withdrawn && !data.rows.some((r) => r.name === i.name))
     )
       return
-    const rows = data.rows.map(({ name, current, status, lastUpdate }) => {
+    const rows = data.rows.map(({ name, installed, current, status, lastUpdate }) => {
       const item = byName.get(name)
       if (!item || typeof status !== 'string' || (current !== undefined && typeof current !== 'string'))
         throw Error('缓存格式错误')
@@ -43,7 +44,8 @@ function restore(storage, builtin) {
         category,
         description,
         version,
-        status,
+        status: status === '已停用' ? '已安装' : status,
+        installed: typeof installed === 'boolean' ? installed : Boolean(current),
         current,
         lastUpdate: lastUpdate === true,
         action: status === '可更新' ? '更新' : null,

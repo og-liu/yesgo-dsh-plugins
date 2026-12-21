@@ -138,7 +138,7 @@ test('check is read-only, update rechecks live state and uses exact version', as
   }
   await snapshot(a, [item])
   assert.equal(calls, 0)
-  assert.match(await change(a, item, requested, '更新'), /重启/)
+  assert.deepEqual(await change(a, item, requested, '更新'), { restart: true, message: '更新完成，重启 DSH 后生效' })
   assert.equal(calls, 1)
   a.listBundles = () => ok([])
   await assert.rejects(change(a, item, requested, '更新'), /已变化/)
@@ -194,4 +194,27 @@ test('directory export excludes credentials, dependencies and traversal', async 
   ])
   assert.deepEqual(Object.keys(res.contents), ['package.json', 'index.js'])
   await assert.rejects(draft([pkg, { ...file('big.png'), size: 99999999 }]), /8 MB/)
+})
+test('activation uses DSH without reinstalling and rechecks disabled state', async () => {
+  const disabled = { ...old, version: item.version, source: item.name + '@' + item.version, enabled: false }
+  const row = classify(item, [disabled])
+  assert.equal(row.status, '已安装')
+  assert.equal(row.canEnable, true)
+  assert.equal(row.removable, true)
+  let calls = 0
+  const manager = {
+    ...api([disabled]),
+    setBundleEnabled: (name, enabled) => {
+      assert.deepEqual([name, enabled], [item.name, true])
+      calls++
+      return ok({ application: 'applied' })
+    },
+  }
+  assert.equal((await change(manager, item, row, '启用')).message, '启用完成')
+  for (const b of [[], [{ ...disabled, enabled: true }], [{ ...disabled, readOnlyReason: 'system' }],
+    [{ ...disabled, source: 'link:/dev' }], [{ ...disabled, installed: false }]]) {
+    manager.listBundles = () => ok(b)
+    await assert.rejects(change(manager, item, row, '启用'), /状态已变化/)
+  }
+  assert.equal(calls, 1)
 })

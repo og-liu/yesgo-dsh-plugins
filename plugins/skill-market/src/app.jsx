@@ -1,5 +1,6 @@
-import { cardActions } from './card.js'
-import { id, local, change } from './market.js'
+import { cardActions, cardStatus } from './card.js'
+import { id, local } from './market.js'
+import { createOperations } from './operations.js'
 import { createStore, interval } from './store.js'
 import { Import, Delivery } from './develop.jsx'
 import { Create, downloadSource } from './create.jsx'
@@ -92,9 +93,27 @@ function Summary({ modal, close, execute, blocked }) {
   )
 }
 
+function OperationNotice({ notice, dismiss }) {
+  useEffect(() => {
+    if (notice.kind !== 'success') return
+    const timer = setTimeout(() => dismiss(notice), 3000)
+    return () => clearTimeout(timer)
+  }, [notice, dismiss])
+  return (
+    <div className="ym-toast" data-kind={notice.kind} role={notice.kind === 'error' ? 'alert' : 'status'}>
+      {notice.busy ? <span className="ym-spinner" /> : <Icon name={notice.kind === 'success' ? 'check' : 'alert'} size={18} />}
+      <span>{notice.text}</span>
+      {!notice.busy && (
+        <button aria-label="关闭操作提示" onClick={() => dismiss(notice)}>
+          <Icon name="close" size={15} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Page({ ctx, session }) {
-  const { store, pageState, devCopies } = session
-  const api = ctx.remote.pluginManager
+  const { store, pageState, devCopies, operations } = session
   const [tab, setTab] = useState(pageState.tab)
   const [q, search] = useState(pageState.q)
   const [status, select] = useState(pageState.status)
@@ -102,8 +121,9 @@ function Page({ ctx, session }) {
   const [modal, open] = useState(null)
   const state = React.useSyncExternalStore(store.subscribe, store.read)
   const [copies, setCopies] = useState([...devCopies.values()])
-  const [busy, lock] = useState(pageState.busy)
-  const [note, report] = useState(pageState.result)
+  const notice = React.useSyncExternalStore(operations.subscribe, operations.read)
+  const busy = Boolean(notice?.busy)
+  const [note, report] = useState('')
   const [manual, setManual] = useState(false)
   const body = useRef()
   const mounted = useRef(false)
@@ -135,9 +155,8 @@ function Page({ ctx, session }) {
     )
   }
   async function checkUpdates() {
-    if (manual || pageState.busy) return
+    if (manual || operations.read()?.busy) return
     report('')
-    pageState.result = ''
     setManual(true)
     const result = await store.refresh('manual')
     if (!mounted.current) return
@@ -149,21 +168,16 @@ function Page({ ctx, session }) {
     let timer,
       pollTimer,
       stopped = false
-    const finished = () => {
-      lock(false)
-      report(pageState.result)
-    }
-    pageState.onDone = finished
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (!pageState.busy) store.refresh('changed')
+        if (!operations.read()?.busy) store.refresh('changed')
       }, 300)
     }
     const off = ctx.remote.$on('plugin-manager/changed', schedule)
     window.addEventListener('focus', schedule)
     async function poll() {
-      if (!pageState.busy) await store.refresh()
+      if (!operations.read()?.busy) await store.refresh()
       if (!stopped) pollTimer = setTimeout(poll, store.untilNext() || interval)
     }
     poll()
@@ -171,7 +185,6 @@ function Page({ ctx, session }) {
       stopped = true
       mounted.current = false
       clearTimeout(pollTimer)
-      if (pageState.onDone === finished) pageState.onDone = null
       clearTimeout(timer)
       window.removeEventListener('focus', schedule)
       if (typeof off === 'function') off()
@@ -187,7 +200,7 @@ function Page({ ctx, session }) {
   }, [pageState, q, status, page, tab])
   useEffect(() => {
     if (!state.verified) return
-    if (status && !rows.some((r) => r.status === status)) select('')
+    if (status && !rows.some((r) => cardStatus(r) === status)) select('')
   }, [state.rows, copies, state.verified])
   function navigate(value, update) {
     if (update !== go) go(1)
@@ -236,7 +249,7 @@ function Page({ ctx, session }) {
   const rows = tab === 'mine' ? drafts : state.rows.filter((r) => r.kind === tab)
   const filtered = rows.filter(
     (r) =>
-      (!status || status === r.status) &&
+      (!status || status === cardStatus(r)) &&
       [r.title, r.name, r.description].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
@@ -244,29 +257,10 @@ function Page({ ctx, session }) {
   const updates = state.rows.filter((r) => r.action === '更新' || r.lastUpdate)
   const details = (row) => open({ type: 'detail', row })
   const confirm = (row, action) => open({ type: 'confirm', row, action })
-  async function execute(requests) {
-    if (blocked || !store.read().verified || pageState.busy) return
+  function execute(requests) {
+    if (blocked || !store.read().verified || operations.read()?.busy) return
     close()
-    lock(true)
-    pageState.busy = true
-    const results = []
-    try {
-      for (const { row, action } of requests) {
-        report('正在' + action + ' ' + row.title + '…')
-        try {
-          const item = store.read().items.find((x) => x.name === row.name)
-          if (!item) throw Error('清单已变化，请重新检查')
-          results.push(row.title + ' · ' + (await change(api, item, row, action)))
-        } catch (e) {
-          results.push(row.title + ' · ' + e.message)
-        }
-      }
-    } finally {
-      await store.refresh('changed')
-      pageState.busy = false
-      pageState.result = results.join(' / ')
-      pageState.onDone?.()
-    }
+    operations.run(requests)
   }
   function buttons(row, detail = false) {
     if (row.copy)
@@ -290,18 +284,24 @@ function Page({ ctx, session }) {
         </>
       )
     if (row.isLink) return null
+    const pending = busy && notice.name === row.name ? notice.action : null
+    const applying = pending && pending !== '卸载'
     const { primary, canApply, canRemove, canEdit } = cardActions(row, blocked || !state.rows.includes(row))
     return (
       <>
         <button
           disabled={!canApply}
-          className={canApply ? 'primary' : ''}
-          onClick={() => confirm(row, row.action)}
+          aria-busy={Boolean(applying)}
+          className={canApply || applying ? 'primary' : ''}
+          onClick={() => confirm(row, primary)}
         >
-          {primary}
+          {applying ? pending + '中' : primary}
         </button>
-        <button disabled={!canRemove} onClick={() => confirm(row, '卸载')}>
-          卸载
+        {detail && row.canEnable && row.action === '更新' && (
+          <button disabled={!canApply} onClick={() => confirm(row, '启用')}>启用</button>
+        )}
+        <button disabled={!canRemove} aria-busy={pending === '卸载'} onClick={() => confirm(row, '卸载')}>
+          {pending === '卸载' ? '卸载中' : '卸载'}
         </button>
         <button
           disabled={!canEdit}
@@ -379,7 +379,7 @@ function Page({ ctx, session }) {
           </label>
           <select aria-label="全部状态" value={status} onChange={(e) => navigate(e.target.value, select)}>
             <option value="">全部状态</option>
-            {[...new Set(rows.map((r) => r.status))].map((v) => (
+            {[...new Set(rows.map(cardStatus))].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
@@ -402,20 +402,13 @@ function Page({ ctx, session }) {
               重试
             </button>
           ) : (
-            !busy && (
-              <button
-                aria-label="关闭提示"
-                onClick={() => {
-                  report('')
-                  pageState.result = ''
-                }}
-              >
-                <Icon name="close" />
-              </button>
-            )
+            <button aria-label="关闭提示" onClick={() => report('')}>
+              <Icon name="close" />
+            </button>
           )}
         </div>
       )}
+      {notice && !modal && <OperationNotice notice={notice} dismiss={operations.dismiss} />}
       <main ref={body}>
         {filtered.length > 0 ? (
           <div className="ym-grid">
@@ -429,7 +422,7 @@ function Page({ ctx, session }) {
                     <strong title={r.title}>{r.title}</strong>
                     <small>v{r.current || r.version}</small>
                   </span>
-                  <span className="ym-state" data-status={r.status}>{r.status}</span>
+                  <span className="ym-state" data-status={cardStatus(r)}>{cardStatus(r)}</span>
                 </button>
                 <p>{r.description}</p>
                 <footer className="ym-actions">
@@ -488,6 +481,7 @@ function Page({ ctx, session }) {
             {row.status}　{row.current && '本机 v' + row.current}　
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
+          {row.canEnable && <p>当前插件已停用，启用后即可使用，无需重新安装。</p>}
           {row.status === '旧包冲突' && <p>先备份品牌配置，在 DSH 中卸载旧包后再安装。</p>}
           {!row.isLink && <footer>{buttons(row, true)}</footer>}
         </Modal>
@@ -520,7 +514,9 @@ function Page({ ctx, session }) {
           <p>
             {modal.action === '卸载'
               ? '将从当前 DSH 配置中移除 v' + row.current
-              : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
+              : modal.action === '启用'
+                ? '将启用已安装的 v' + row.current + '，插件可以在本机运行代码。'
+                : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
           </p>
           <footer>
             <button onClick={close}>取消</button>
@@ -543,17 +539,16 @@ function apply(ctx) {
   } catch {
     /* memory only */
   }
+  const store = createStore(ctx.remote.pluginManager, __CATALOG__, { storage })
   const session = {
-    store: createStore(ctx.remote.pluginManager, __CATALOG__, { storage }),
+    store,
+    operations: createOperations(ctx.remote.pluginManager, store),
     pageState: {
       tab: 'plugin',
       q: '',
       status: '',
       page: 1,
       scroll: 0,
-      busy: false,
-      result: '',
-      onDone: null,
     },
     devCopies: new Map(),
   }

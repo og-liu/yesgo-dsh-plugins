@@ -47,7 +47,15 @@ export function newer(target, current) {
 export const local = (b) => /^(link|file):/.test(b?.source ?? '')
 export function classify(item, bundles) {
   const b = bundles.find((b) => b.name === item.name && b.installed)
-  const row = { ...item, current: b?.version, enabled: b?.enabled, removable: false, action: null }
+  const row = {
+    ...item,
+    installed: Boolean(b),
+    current: b?.version,
+    enabled: b?.enabled,
+    canEnable: false,
+    removable: false,
+    action: null,
+  }
   const block = (status) => ({ ...row, status })
   if (bundles.some((other) => (other.installed || other.enabled) && item.conflicts?.includes(other.name)))
     return block('旧包冲突')
@@ -58,8 +66,9 @@ export function classify(item, bundles) {
     return block('来源待核实')
   row.removable = b.removable === true && !b.readOnlyReason
   if (item.withdrawn) return block('已下架')
+  row.canEnable = b.enabled === false && !b.readOnlyReason
   if (newer(item.version, b.version)) return { ...row, status: '待检查', action: null }
-  return block(b.enabled ? '已安装' : '已停用')
+  return block('已安装')
 }
 function unwrap(reply) {
   if (!reply?.ok) throw Error(reply?.error?.message || 'DSH 管理器不可用，请检查连接和操作权限')
@@ -109,19 +118,24 @@ export async function snapshot(api, items, reuse = []) {
 }
 // Re-read the live profile before every write. Never approve scripts automatically.
 export async function change(api, item, requested, action) {
-  const row = await check(api, classify(item, await inventory(api)))
+  const localRow = classify(item, await inventory(api))
+  const row = action === '更新' ? await check(api, localRow) : localRow
+  const allowed =
+    (action === '卸载' && row?.removable) ||
+    (action === '启用' && row?.canEnable) ||
+    ((action === '安装' || action === '更新') && action === row?.action)
   if (
-    !row ||
+    !allowed ||
     requested.name !== row.name ||
     requested.current !== row.current ||
-    requested.version !== row.version ||
-    !['安装', '卸载', '更新'].includes(action) ||
-    (action === '卸载' ? !row.removable : action !== row.action)
+    requested.version !== row.version
   )
     throw Error('插件状态已变化，请重新检查')
   const { name, version } = item
   let result
-  if (action === '安装') {
+  if (action === '启用') {
+    result = unwrap(await api.setBundleEnabled(name, true))
+  } else if (action === '安装') {
     const spec = name + '@' + version
     const info = unwrap(await api.inspect(spec, { registry }))
     if (
@@ -158,7 +172,8 @@ export async function change(api, item, requested, action) {
         '），请在官方插件页核查',
     )
   }
-  return result.application === 'restart-required' ? action + '完成，重启 DSH 后生效' : action + '完成'
+  const restart = result.application === 'restart-required'
+  return { restart, message: action + '完成' + (restart ? '，重启 DSH 后生效' : '') }
 }
 
 export async function fetchCatalog(url, previous, request = fetch) {

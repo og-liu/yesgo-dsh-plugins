@@ -1,4 +1,5 @@
 .ym-root {
+  position: relative;
   --blue: #3068e9;
   --paper: var(--dsw-alias-bg-base, #fff);
   --ink: var(--dsw-alias-label-primary, #192432);
@@ -461,3 +462,56 @@
 .ym-root .ym-version { display:flex; align-items:center; gap:12px; padding:9px 0; flex-wrap:wrap }
 .ym-version span { flex:1; overflow-wrap:anywhere }
 .ym-version small { font-variant-numeric:tabular-nums }
+
+.ym-root .ym-toast {
+  position: absolute;
+  z-index: 12;
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(460px, 100% - 24px);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 4px 18px #1022401c, 0 1px 3px #1022400d;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ym-toast > span:last-of-type {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  max-height: 25vh;
+  overflow: auto;
+}
+.ym-toast > svg { flex: none; color: #17a16b }
+.ym-toast[data-kind='warning'] > svg { color: #d28a18 }
+.ym-toast[data-kind='error'] > svg { color: #e05151 }
+.ym-root .ym-toast button {
+  flex: none;
+  padding: 4px;
+  min-height: 24px;
+  margin: -2px -5px -2px 0;
+  border: none;
+  color: var(--muted);
+}
+.ym-root button[aria-busy='true'] { opacity: 1; cursor: progress }
+.ym-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--tint);
+  border-top-color: var(--blue);
+  border-right-color: var(--blue);
+  border-radius: 50%;
+  animation: ym-spin 800ms linear infinite;
+}
+@keyframes ym-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) {
+  .ym-spinner { animation: none }
+}
