@@ -1,1 +1,403 @@
-export function apply() {}
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
+import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { promisify } from 'node:util'
+import { safePath } from './src/drafts.js'
+import { available, check, CopyError, editorTools, editSession, preset } from './src/editor.js'
+
+export const name = '@yesgo-dsh/skill-market'
+export const inject = ['profileContext', 'webServer', 'tools', 'agentPresets', 'agents',
+  'sessionController', 'sessionQuery', 'workspaceRegistry', 'userQuestions']
+const maxBytes = 8 * 1024 * 1024
+const copyId = /^[a-z0-9][a-z0-9-]{0,63}-[a-f0-9]{32}$/
+const fromAgent = Symbol('editor')
+function checkSize(size, count) {
+  check(size <= maxBytes && count <= 300, '每份副本最多 300 个文件、8 MB。')
+}
+async function directory(path) {
+  check((await lstat(path)).isDirectory(), '找不到原来的副本文件夹，请检查它是否已被移动。')
+}
+function missingOk(err) {
+  if (err.code !== 'ENOENT') throw err
+}
+async function read(path, limit) {
+  const info = await lstat(path)
+  check(info.isFile() && info.nlink === 1 && info.size <= limit, '请检查文件大小，并移除副本中的文件链接。')
+  const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
+  try {
+    const current = await file.stat()
+    check(current.dev === info.dev && current.ino === info.ino && current.size <= limit)
+    return await file.readFile()
+  } finally {
+    await file.close()
+  }
+}
+function manifest(bytes, expected) {
+  let pkg
+  try { pkg = JSON.parse(bytes.toString('utf8')) } catch {}
+  check(pkg?.name === expected && typeof pkg.version === 'string' && pkg.dsh?.bundle?.patch,
+    '请保留插件的原包名，并检查 package.json 文件。')
+  return pkg
+}
+async function reveal(path) {
+  const cmd = { darwin: '/usr/bin/open', win32: 'explorer.exe' }[process.platform] || 'xdg-open'
+  await promisify(execFile)(cmd, [path], { timeout: 10000 })
+}
+
+// Only use a recoverable system operation. Never fall back to recursive removal.
+async function trashFolder(path) {
+  const run = promisify(execFile)
+  const options = { timeout: 15000 }
+  if (process.platform === 'darwin') {
+    const script = `ObjC.import('Foundation')
+      function run(args) {
+        const url = $.NSURL.fileURLWithPath(args[0])
+        if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, null, null))
+          throw Error('Trash unavailable')
+      }`
+    await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', script, path], options)
+  } else if (process.platform === 'win32') {
+    const script = 'Add-Type -AssemblyName Microsoft.VisualBasic; ' +
+      '[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($env:YESGO_COPY, "OnlyErrorDialogs", "SendToRecycleBin", "ThrowException")'
+    await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script],
+      { ...options, env: { ...process.env, YESGO_COPY: path } })
+  } else {
+    await run('gio', ['trash', '--', path], options)
+  }
+}
+
+function revision(files) {
+  const hash = createHash('sha256')
+  for (const path of Object.keys(files).sort()) hash.update(path).update('\0').update(files[path]).update('\0')
+  return hash.digest('hex')
+}
+
+// The host picks all locations. Neither paths nor commands come from the browser.
+export function workspace(profileDir, openFolder = reveal, trash = trashFolder, ctx) {
+  const root = join(profileDir, 'yesgo-market-copies')
+  const pending = new Set()
+  const agentQueues = new Map()
+  async function lookup(id) {
+    check(typeof id === 'string' && copyId.test(id))
+    const record = JSON.parse(await read(join(root, id + '.json'), 4096))
+    check(record.id === id && record.name === '@yesgo-dsh/' + id.slice(0, -33))
+    return { ...record, path: join(root, id) }
+  }
+  async function create({ name, title, base, fresh, files }) {
+    check(typeof name === 'string' && /^@yesgo-dsh\/[a-z0-9][a-z0-9-]{0,63}$/.test(name))
+    const id = name.split('/')[1] + '-' + randomUUID().replaceAll('-', '')
+    const dir = join(root, id)
+    const contents = new Map()
+    let total = 0
+    check(files && typeof files === 'object' && !Array.isArray(files))
+    for (const [path, encoded] of Object.entries(files)) {
+      check(safePath(path) && typeof encoded === 'string', '文件名不受支持，无法创建副本。')
+      const bytes = Buffer.from(encoded, 'base64')
+      total += bytes.length
+      contents.set(path, bytes)
+      checkSize(total, contents.size)
+    }
+    const pkg = manifest(contents.get('package.json'), name)
+    check(!base || (base.name === name && typeof base.version === 'string' && /^[a-f0-9]{40}$/.test(base.commit)))
+    const record = {
+      id, name, title: String(title || '').slice(0, 100), version: pkg.version,
+      base: base && { name, version: base.version, commit: base.commit },
+      fresh: !!fresh, created: Date.now(), initial: revision(files),
+    }
+    const info = JSON.stringify(record)
+    check(Buffer.byteLength(info) <= 3900)
+    await mkdir(dir, { mode: 0o700 })
+    for (const [path, bytes] of contents) {
+      const dest = join(dir, path)
+      await mkdir(dirname(dest), { recursive: true, mode: 0o700 })
+      await writeFile(dest, bytes, { flag: 'wx', mode: 0o600 })
+    }
+    // Publish the registration only when every file has been written.
+    await writeFile(join(root, id + '.json'), info, { flag: 'wx', mode: 0o600 })
+    return { ...record, path: dir }
+  }
+  async function snapshot(copy) {
+    const files = Object.create(null)
+    let total = 0, count = 0, skipped = 0
+    async function walk(folder) {
+      const dir = join(copy.path, folder)
+      await directory(dir)
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (entry.name === '.DS_Store' || entry.name === 'Thumbs.db') continue
+        const path = folder ? folder + '/' + entry.name : entry.name
+        if (entry.isDirectory() && !['dist', 'build'].includes(entry.name) && safePath(path + '/x.js')) {
+          await walk(path)
+        } else if (entry.isFile() && safePath(path)) {
+          const bytes = await read(join(dir, entry.name), maxBytes - total)
+          total += bytes.length
+          checkSize(total, ++count)
+          files[path] = bytes.toString('base64')
+        } else {
+          skipped++
+        }
+      }
+    }
+    await walk('')
+    return { files, skipped, revision: revision(files) }
+  }
+  async function deletionInfo(copy) {
+    const stat = await lstat(copy.path).catch(missingOk)
+    if (!stat) return { state: 'missing', revision: 'missing' }
+    check(stat.isDirectory(), '副本目录已被替换，无法删除。')
+    const installed = await realpath(join(profileDir, 'node_modules', copy.name)).catch(missingOk)
+    check(!installed || installed !== await realpath(copy.path), '这份副本已链接到 DSH，请先解除链接。')
+    let current
+    try {
+      current = await snapshot(copy)
+    } catch {
+      // A broken or oversized draft must still be recoverable via the system trash.
+      return { state: 'unknown', revision: 'unreadable' }
+    }
+    const last = copy.exported || copy.initial
+    let state = 'unknown'
+    if (current.skipped) state = 'skipped'
+    else if (last && last !== current.revision) state = 'changed'
+    else if (last) state = copy.exported ? 'exported' : 'original'
+    return { state, revision: current.revision }
+  }
+  async function editable(copy) {
+    await directory(copy.path)
+    const cwd = await realpath(copy.path)
+    const installed = await realpath(join(profileDir, 'node_modules', copy.name)).catch(missingOk)
+    check(installed !== cwd, '这份副本已链接到 DSH，请先解除链接。')
+    return cwd
+  }
+
+  async function operate(copy, { exec, action, input }) {
+    const { agent, signal } = exec
+    const cwd = await editable(copy)
+    await available(ctx)
+    function verify() {
+      signal.throwIfAborted()
+      check(copy.sessionId === agent.id && agent.session.id === agent.id && agent.session.header.cwd === cwd &&
+        ctx.agents.get(agent.id) === agent && !ctx.workspaceRegistry.archivedSessionIds.includes(agent.id) &&
+        ctx.agentPresets.composedPreset(agent.ctx) === preset && ctx.agentPresets.presetForSession(agent.session) === preset,
+        '这次对话没有关联可编辑的副本，请从「我的插件」进入。')
+    }
+    verify()
+    const { files } = await snapshot(copy)
+    verify()
+    const pkg = manifest(Buffer.from(files['package.json'] || '', 'base64'), copy.name)
+    const base = copy.base?.version
+    const needsVersion = !!base && pkg.version === base
+    if (action === 'plugin_copy') {
+      return { title: copy.title || copy.name, name: copy.name, base, version: pkg.version,
+        needsVersion, files: Object.keys(files).sort() }
+    }
+    const versioning = action === 'plugin_version'
+    const path = versioning ? 'package.json' : input.path
+    check(typeof path === 'string' && safePath(path) && !/(^|\/)(dist|build)\//i.test(path) &&
+      !/\.(png|jpg|webp)$/i.test(path), '请选择副本清单里的源码或文本文件。')
+    const bytes = files[path] === undefined ? null : Buffer.from(files[path], 'base64')
+    const before = bytes?.toString('utf8')
+    check(!bytes || (!before.includes('\0') && bytes.equals(Buffer.from(before))), '仅支持 UTF-8 文本。')
+    if (action === 'plugin_read') {
+      const offset = input.offset ?? 0
+      check(bytes && Number.isSafeInteger(offset) && offset >= 0 && offset <= before.length, '找不到文件或读取位置有误。')
+      return { text: before.slice(offset, offset + 12000), length: before.length }
+    }
+    let after
+    if (versioning) {
+      check(needsVersion && input.from === pkg.version, '版本已变化，请重新读取副本。')
+      after = JSON.stringify({ ...pkg, version: input.version }, null, 2) + '\n'
+    } else {
+      check(action === 'plugin_edit' && !needsVersion, '请先调用 plugin_version 让用户选择版本。')
+      const { oldText, newText } = input
+      check(typeof newText === 'string' && !newText.includes('\0'))
+      if (bytes) {
+        const pos = before.indexOf(oldText)
+        check(typeof oldText === 'string' && oldText && pos !== -1 && pos === before.lastIndexOf(oldText),
+          '原文找不到或不唯一，请重新读取文件并提供更多上下文。')
+        after = before.slice(0, pos) + newText + before.slice(pos + oldText.length)
+      } else {
+        check(oldText === undefined && newText, '找不到要替换的文件。')
+        after = newText
+      }
+    }
+    if (path === 'package.json') {
+      const next = manifest(Buffer.from(after), copy.name)
+      check(next.version === (versioning ? input.version : pkg.version) && next.private === pkg.private,
+        '不能直接更改版本或发布权限。')
+    }
+    const size = Object.values(files).reduce((n, data) => n + Buffer.byteLength(data, 'base64'), 0)
+    checkSize(size - (bytes?.length || 0) + Buffer.byteLength(after), Object.keys(files).length + (bytes ? 0 : 1))
+    let parent = copy.path
+    for (const part of path.split('/').slice(0, -1)) {
+      parent = join(parent, part)
+      if (!await lstat(parent).catch(missingOk)) await mkdir(parent, { mode: 0o700 })
+      await directory(parent)
+    }
+    const dest = join(copy.path, path)
+    // Exclusive creation also prevents case aliases on macOS. Refuse stale replacements.
+    verify()
+    if (!bytes) {
+      await writeFile(dest, after, { flag: 'wx', mode: 0o600 })
+    } else {
+      const temp = join(parent, '.edit-' + randomUUID())
+      await writeFile(temp, after, { flag: 'wx', mode: 0o600 })
+      try {
+        check(bytes.equals(await read(dest, maxBytes)), '文件已改变，请重新读取。')
+        verify()
+        await rename(temp, dest)
+      } finally {
+        await unlink(temp).catch(missingOk)
+      }
+    }
+    return { path, version: versioning ? input.version : pkg.version }
+  }
+  async function handle(action, params) {
+    await mkdir(root, { recursive: true, mode: 0o700 })
+    await directory(root)
+    if (action === 'list') {
+      const records = []
+      for (const file of await readdir(root)) {
+        if (!file.endsWith('.json') || !copyId.test(file.slice(0, -5))) continue
+        const entry = await lookup(file.slice(0, -5)).catch(missingOk)
+        if (!entry) continue
+        try {
+          await directory(entry.path)
+          entry.version = manifest(await read(join(entry.path, 'package.json'), maxBytes), entry.name).version
+        } catch { /* Missing and damaged copies must remain visible for recovery and deletion. */ }
+        records.push(entry)
+      }
+      return records.sort((a, b) => b.created - a.created)
+    }
+    if (action === 'create') return create(params)
+    const copy = await lookup(params.id)
+    const registration = join(root, copy.id + '.json')
+    async function save(fields) {
+      const { path, ...record } = copy
+      const temp = registration + '.' + randomUUID()
+      const data = JSON.stringify({ ...record, ...fields })
+      check(Buffer.byteLength(data) <= 4096)
+      await writeFile(temp, data, { flag: 'wx', mode: 0o600 })
+      await rename(temp, registration)
+    }
+    if (action === fromAgent) return operate(copy, params)
+    if (action === 'edit') {
+      const cwd = await editable(copy)
+      let result
+      try {
+        result = await editSession(ctx, copy, cwd, params.replace)
+      } catch (err) {
+        if (err instanceof CopyError) throw err
+        throw new CopyError('暂时无法打开编辑对话，请检查开发兔是否启用，刷新后重试。')
+      }
+      if (result.reason) return result
+      const { sessionId, workspaceId } = result
+      const created = sessionId !== copy.sessionId
+      if (created || workspaceId !== copy.workspaceId) await save({ sessionId, workspaceId })
+      return created ? { sessionId, created } : { sessionId }
+    }
+    if (action === 'export') {
+      const result = await snapshot(copy)
+      manifest(Buffer.from(result.files['package.json'] || '', 'base64'), copy.name)
+      return result
+    }
+    if (action === 'exported') {
+      check(typeof params.revision === 'string' && /^[a-f0-9]{64}$/.test(params.revision))
+      await save({ exported: params.revision })
+      return true
+    }
+    if (action === 'inspect') {
+      return { ...(await deletionInfo(copy)), trash: process.platform === 'darwin' ? '废纸篓' : '回收站' }
+    }
+    if (action === 'delete') {
+      const info = await deletionInfo(copy)
+      check(params.revision === info.revision && params.state === info.state, '副本有变化，请重新确认删除。')
+      if (info.state !== 'missing') {
+        try {
+          await trash(copy.path)
+          check(!(await lstat(copy.path).catch(missingOk)))
+        } catch {
+          throw new CopyError('无法移到系统回收站，请检查文件夹权限后重试。')
+        }
+      }
+      await unlink(registration)
+      // Retire only this copy's dedicated workspace. DSH retains the session logs.
+      const folder = copy.workspaceId && ctx?.workspaceRegistry.get(copy.workspaceId)
+      if (folder && folder.path === join(await realpath(root), copy.id) &&
+          folder.sessionIds.every(id => id === copy.sessionId)) {
+        await ctx.workspaceRegistry.delete(folder.id).catch(() => {})
+      }
+      return true
+    }
+    if (action === 'open') {
+      await directory(copy.path)
+      await openFolder(copy.path)
+      return true
+    }
+    throw new CopyError('未知操作')
+  }
+  const run = async (action, params = {}) => {
+    // A second tab must not recreate the registration after deletion.
+    if (['create', 'list', 'open'].includes(action)) return handle(action, params)
+    check(!pending.has(params.id), '正在处理这份副本，请稍后重试。')
+    pending.add(params.id)
+    try {
+      return await handle(action, params)
+    } finally {
+      pending.delete(params.id)
+    }
+  }
+  if (ctx) run.tools = editorTools(ctx, async (exec, action, input) => {
+    const id = basename(exec.agent.session.header.cwd || '')
+    check(copyId.test(id), '请从技能市场的「我的插件」点「开始编辑」或「继续编辑」。')
+    // Models often issue several reads together. Serialize per copy, not across conversations.
+    const perform = () => run(fromAgent, { id, exec, action, input })
+    const result = (agentQueues.get(id) || Promise.resolve()).then(perform, perform)
+    agentQueues.set(id, result)
+    try {
+      return await result
+    } finally {
+      if (agentQueues.get(id) === result) agentQueues.delete(id)
+    }
+  })
+  return run
+}
+
+export function route(call) {
+  return {
+    kind: 'exact',
+    path: '/yesgo-skill-market/workspace',
+    async handler(req, res) {
+      function reply(status, body) {
+        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(JSON.stringify(body))
+      }
+      const h = req.headers
+      if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress) ||
+          req.method !== 'POST' || h['x-yesgo-market'] !== '1' || !/^application\/json(?:;|$)/i.test(h['content-type'] || '') ||
+          (h['sec-fetch-site'] && h['sec-fetch-site'] !== 'same-origin') ||
+          (h.origin && !['http://' + h.host, 'https://' + h.host].includes(h.origin))) {
+        return reply(403, { error: '仅允许本机技能市场访问' })
+      }
+      try {
+        const chunks = []
+        let size = 0
+        for await (const chunk of req) {
+          size += chunk.length
+          if (size > 12 * 1024 * 1024) return reply(413, { error: '副本太大，无法保存。' })
+          chunks.push(chunk)
+        }
+        const { action, params } = JSON.parse(Buffer.concat(chunks).toString())
+        reply(200, { result: await call(action, params) })
+      } catch (e) {
+        reply(400, { error: e instanceof CopyError ? e.message : '无法操作本机副本，请检查文件夹和访问权限。' })
+      }
+    },
+  }
+}
+
+export function apply(ctx) {
+  const run = workspace(ctx.profileContext.dir, undefined, undefined, ctx)
+  ctx.tools.include(run.tools)
+  ctx.effect(() => ctx.webServer.register(route(run)))
+}

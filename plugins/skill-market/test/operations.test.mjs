@@ -18,6 +18,20 @@ function setup(removeBundle) {
   return { operations: createOperations(api, store), actions, store }
 }
 
+test('copy feedback uses the shared notice without clearing later errors or covering progress', async () => {
+  const { operations, actions } = setup(() => ok({ application: 'applied' }))
+  operations.notify('已复制')
+  const success = operations.read()
+  assert.deepEqual(success, { kind: 'success', text: '已复制' })
+  operations.notify('删除失败', 'error')
+  operations.dismiss(success)
+  assert.equal(operations.read().kind, 'error')
+  const running = operations.run(actions)
+  operations.notify('已生成压缩包')
+  assert.equal(operations.read().busy, true)
+  await running
+})
+
 test('active operation survives navigation, blocks double submission and ignores stale dismissal', async () => {
   let calls = 0
   const { operations, actions } = setup(() => {

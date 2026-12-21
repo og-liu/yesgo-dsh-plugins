@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "开发兔",
+    "description": "在对话中修改选中的插件副本，确认版本并整理改动说明。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -31,6 +31,9 @@ export function createOperations(api, store) {
     dismiss(expected) {
       if (expected === notice && !notice?.busy) publish(null)
     },
+    notify(text, kind = 'success') {
+      if (!notice?.busy) publish({ kind, text })
+    },
     async run(requests) {
       if (!requests.length || notice?.busy || !store.read().verified) return
       const failures = []

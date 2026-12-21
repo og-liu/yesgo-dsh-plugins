@@ -2,21 +2,34 @@ import { cardActions, cardStatus, matchesStatus, statusOptions } from './card.js
 import { id, local } from './market.js'
 import { bulkTargets, createOperations } from './operations.js'
 import { createStore, interval } from './store.js'
-import { Import, Delivery } from './develop.jsx'
-import { Create, downloadSource } from './create.jsx'
+import { Import, workspace, saveCopy, exportCopy } from './develop.jsx'
+import { Create } from './create.jsx'
 import { Icon } from './icons.jsx'
 import { StatusFilter } from './status-filter.jsx'
 import css from './style.css'
 
 const { useState, useEffect, useRef } = React
 const tabs = { staff: '数字员工', plugin: '功能插件', mine: '我的插件', data: '数据底座' }
+const bulkIcons = { 更新: 'sync', 安装: 'download', 卸载: 'remove' }
+const cardIcons = {
+  '@yesgo-dsh/alliance-purchase': 'bag',
+  '@yesgo-dsh/brand': 'brand',
+  '@yesgo-dsh/knowledge-doc': 'book',
+  '@yesgo-dsh/doc-expert': 'document',
+}
 const empty = {
   staff: '暂无上架的数字员工',
   plugin: '暂无上架的功能插件',
-  mine: '暂无开发副本',
+  mine: '还没有插件副本',
   data: '暂无上架的数据底座',
 }
 const pageSize = 12
+const copyWarnings = {
+  changed: '这份副本有修改还没导出。需要保留的话，请先取消并导出。',
+  skipped: '文件夹里有不会打包的文件。请先备份需要保留的内容。',
+  unknown: '无法确认修改是否已导出，请先备份需要保留的文件。',
+  exported: '已生成过当前版本的压缩包，请确认已保存。',
+}
 function Modal({ title, close, children }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -129,12 +142,15 @@ function BulkActions({ targets, visible, blocked, open, pending, close, execute 
       {Object.entries(targets).map(([action, rows]) => (
         <button
           key={action}
-          className={action === '更新' && rows.length ? 'primary' : ''}
+          data-action={action}
+          aria-label={'一键' + action + (rows.length ? '（' + rows.length + '）' : '')}
           disabled={blocked || !rows.length}
           title={rows.length ? action + '本栏全部符合条件的 ' + rows.length + ' 项，不受筛选和分页影响' : '本栏暂无可' + action + '的项目'}
           onClick={() => open({ type: 'bulk', action, rows })}
         >
-          一键{action}{rows.length > 0 && '（' + rows.length + '）'}
+          <Icon name={bulkIcons[action]} size={15} />
+          一键{action}
+          {rows.length > 0 && <b>{rows.length}</b>}
         </button>
       ))}
     </div>
@@ -161,18 +177,35 @@ function OperationNotice({ notice, dismiss }) {
 }
 
 function Page({ ctx, session }) {
-  const { store, pageState, devCopies, operations } = session
+  const { store, pageState, operations } = session
   const [tab, setTab] = useState(pageState.tab)
   const [q, search] = useState(pageState.q)
   const [status, select] = useState(pageState.status)
   const [page, go] = useState(pageState.page)
   const [modal, open] = useState(null)
   const state = React.useSyncExternalStore(store.subscribe, store.read)
-  const [copies, setCopies] = useState([...devCopies.values()])
+  const [copies, setCopies] = useState([])
+  const [copyBusy, setCopyBusy] = useState(null)
+  const [copyError, setCopyError] = useState('')
+  const [revision, reloadCopies] = useState(0)
+  useEffect(() => {
+    let current = true
+    workspace('list').then((entries) => {
+      if (!current) return
+      setCopies(entries)
+      setCopyError('')
+    }).catch((error) => { if (current) setCopyError(error.message) })
+    return () => { current = false }
+  }, [revision])
   const notice = React.useSyncExternalStore(operations.subscribe, operations.read)
   const busy = Boolean(notice?.busy)
-  const [note, report] = useState('')
-  const [manual, setManual] = useState(false)
+  const { notify } = operations
+  const [manual, setManual] = useState(null)
+  const [refreshed, setRefreshed] = useState(false)
+  const retryMode = useRef('updates')
+  const refreshing = manual === 'refresh'
+  const checking = manual === 'updates'
+  const headerBusy = busy || refreshing || checking
   const body = useRef()
   const mounted = useRef(false)
   const close = () => open(null)
@@ -184,34 +217,95 @@ function Page({ ctx, session }) {
   function switchTo(key) {
     body.current.scrollTop = 0
     setTab(key)
+    if (key === 'mine') reloadCopies((n) => n + 1)
     reset()
     close()
-    report('')
   }
-  function edit(copy, replace = false) {
-    if (!replace && devCopies.has(copy.name)) {
-      open({ type: 'replace', copy })
-      return
+  function copyTitle(copy) {
+    return state.items.find((item) => item.name === copy.name)?.title || copy.title || copy.name.slice('@yesgo-dsh/'.length)
+  }
+  async function edit(copy) {
+    if (copy.base && !copy.changes) {
+      const latest = store.read().items.find((item) => item.name === copy.name)
+      if (!latest || latest.withdrawn || latest.version !== copy.base.version)
+        throw Error('复制期间插件有变化，请刷新后重新点「编辑」。')
     }
+    const saved = await saveCopy(copy, copyTitle(copy))
+    if (!mounted.current) return
+    setCopies((list) => [saved, ...list.filter((entry) => entry.id !== saved.id)])
     switchTo('mine')
-    devCopies.set(copy.name, copy)
-    setCopies([...devCopies.values()])
-    report(
-      copy.fresh || (copy.base && !copy.changes)
-        ? '已创建副本。请下载源码到本机保存，关闭 DSH 后会话副本将清空。'
-        : '已读取 ' + copy.name + '。仅保留在本次会话，原目录不会被修改。',
-    )
+    const action = copy.fresh ? '已创建' : copy.base && !copy.changes ? '已复制到「我的插件」' : '已导入'
+    notify(saved.title + ' · ' + action)
   }
-  async function checkUpdates() {
+  async function useCopy(copy, action) {
+    if (copyBusy) return
+    setCopyBusy(copy.id)
+    try {
+      if (action === 'edit' || action === 'replace') {
+        const result = await workspace('edit', { id: copy.id, replace: action === 'replace' ? modal.previous : undefined })
+        if (!mounted.current) return
+        if (result.reason) {
+          open({ type: 'recover', copy, ...result })
+          return
+        }
+        setCopies(list => list.map(entry => entry.id === copy.id ? { ...entry, sessionId: result.sessionId } : entry))
+        ctx.uiWorkspace.openSession(result.sessionId)
+        if (result.created) {
+          const binding = ctx.sessions.binding(result.sessionId)
+          if (binding) ctx.get('conversation')?.input.requestDraftInitialization(binding, {
+            prompt: '我想修改「' + copyTitle(copy) + '」的副本，',
+            whenDraftExists: 'keep',
+          })
+        }
+      } else if (action === 'inspect') {
+        const info = await workspace('inspect', { id: copy.id })
+        open({ type: 'delete', copy, info })
+        return
+      } else if (action === 'delete') {
+        const { state, revision, trash } = modal.info
+        await workspace('delete', { id: copy.id, state, revision })
+        setCopies((list) => list.filter((entry) => entry.id !== copy.id))
+        reloadCopies((n) => n + 1)
+        notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 副本已移到' + trash))
+      } else if (action === 'export') {
+        const skipped = await exportCopy(copy, state.items)
+        if (skipped) notify('已生成压缩包，跳过了 ' + skipped + ' 个文件或文件夹。请检查后再交付。', 'warning')
+        else notify(copyTitle(copy) + ' · 已生成插件压缩包')
+      } else if (action === 'path') {
+        await navigator.clipboard.writeText(copy.path)
+        notify('已复制文件夹路径')
+      } else {
+        await workspace('open', { id: copy.id })
+      }
+      close()
+    } catch (error) {
+      notify(action === 'path' ? '复制失败，请在详情里手动复制路径。' : error.message, 'error')
+      close()
+    } finally {
+      setCopyBusy(null)
+    }
+  }
+  async function refreshMarket(mode) {
     if (manual || operations.read()?.busy) return
     close()
-    report('')
-    setManual(true)
+    setRefreshed(false)
+    setManual(mode)
+    reloadCopies((n) => n + 1)
     const result = await store.refresh('manual')
     if (!mounted.current) return
-    setManual(false)
-    if (result) open(result)
+    setManual(null)
+    if (!result) {
+      retryMode.current = mode
+      return
+    }
+    if (mode === 'updates') open(result)
+    else setRefreshed(true)
   }
+  useEffect(() => {
+    if (!refreshed) return
+    const timer = setTimeout(() => setRefreshed(false), 1600)
+    return () => clearTimeout(timer)
+  }, [refreshed])
   useEffect(() => {
     mounted.current = true
     let timer,
@@ -256,11 +350,21 @@ function Page({ ctx, session }) {
     body.current.scrollTop = 0
     update(value)
   }
-  const blocked = busy || !state.verified || manual
+  const blocked = headerBusy || !state.verified
   const justLocal = state.bundles.filter(
     (b) => b.installed && local(b) && b.name.startsWith('@yesgo-dsh/') && b.name !== id,
   )
-  const drafts = justLocal.map((b) => ({
+  // A locally linked developer preset is a staff member, never an editable source copy.
+  const developer = justLocal.find(b => b.name === '@yesgo-dsh/dev-rabbit')
+  const marketRows = [...state.rows]
+  if (developer && !marketRows.some(row => row.name === developer.name)) {
+    marketRows.push({
+      name: developer.name, title: '开发兔', current: developer.version, kind: 'staff', isLink: true,
+      status: developer.enabled ? '已安装' : '已停用',
+      description: '本地开发版。在「我的插件」中选一份副本，和开发兔一起修改。',
+    })
+  }
+  const links = justLocal.filter(b => b !== developer).map((b) => ({
     name: b.name,
     title: b.name.slice('@yesgo-dsh/'.length),
     current: b.version,
@@ -268,34 +372,21 @@ function Page({ ctx, session }) {
     description: '本地链接的开发副本，不参与正式更新。',
     isLink: true,
   }))
-  for (const copy of copies) {
-    const entry = {
+  const drafts = copies.map((copy) => {
+    const newer = copy.base && state.items.some((i) => i.name === copy.name && i.version !== copy.base.version)
+    return {
       name: copy.name,
-      title:
-        state.items.find((i) => i.name === copy.name)?.title ||
-        copy.title ||
-        copy.name.slice('@yesgo-dsh/'.length),
+      title: copyTitle(copy),
       current: copy.version,
       copy,
-      status: copy.fresh
-        ? '新建模板'
-        : copy.changes
-          ? '改动 ' + copy.changes.length + ' 项'
-          : copy.base
-            ? '开发副本'
-            : '已选择',
-      description:
-        (copy.base ? '基于 v' + copy.base.version + ' · ' + copy.base.commit.slice(0, 7) + ' · ' : '') +
-        Object.keys(copy.contents).length +
-        ' 个文件' +
-        (copy.base && state.items.some((i) => i.name === copy.name && i.version !== copy.base.version)
-          ? '。目录版本已变化，交付前请核对差异。'
-          : '。仅保留在本次会话。'),
+      status: copy.fresh ? '新建模板' : copy.base ? '本机副本' : '已导入',
+      description: (newer ? '市场已有新版，当前副本保留原来的修改。' : '') +
+        '创建于 ' + new Date(copy.created).toLocaleString('zh-CN') +
+        '。' + (newer ? '' : copy.sessionId ? '继续上次的对话，改好后可导出。' : '告诉开发兔你想改什么。'),
     }
-    drafts.push(entry)
-  }
-  const counts = (key) => (key === 'mine' ? drafts.length : state.rows.filter((r) => r.kind === key).length)
-  const rows = tab === 'mine' ? drafts : state.rows.filter((r) => r.kind === tab)
+  }).concat(links)
+  const counts = (key) => (key === 'mine' ? drafts.length : marketRows.filter((r) => r.kind === key).length)
+  const rows = tab === 'mine' ? drafts : marketRows.filter((r) => r.kind === tab)
   const filtered = rows.filter(
     (r) =>
       matchesStatus(r, status) &&
@@ -313,26 +404,22 @@ function Page({ ctx, session }) {
     operations.run(requests)
   }
   function buttons(row, detail = false) {
-    if (row.copy)
+    if (row.copy) {
+      const run = (action) => () => useCopy(row.copy, action)
       return (
         <>
-          {detail && (
-            <button
-              onClick={() => {
-                devCopies.delete(row.name)
-                setCopies([...devCopies.values()])
-                close()
-              }}
-            >
-              移出列表
-            </button>
-          )}
-          <button onClick={() => downloadSource(row.copy)}>下载源码</button>
-          <button className="primary" onClick={() => open({ type: 'export', row })}>
-            导出
+          <button className="ym-remove" disabled={!!copyBusy} onClick={run('inspect')}>
+            <Icon name="remove" size={14} />删除
+          </button>
+          {detail && <button disabled={!!copyBusy} onClick={run('path')}>复制路径</button>}
+          {detail && <button disabled={!!copyBusy} onClick={run('open')}>打开文件夹</button>}
+          <button disabled={!!copyBusy} onClick={run('export')}>导出</button>
+          <button className="primary" disabled={!!copyBusy} onClick={run('edit')}>
+            <Icon name="edit" size={14} />{row.copy.sessionId ? '继续编辑' : '开始编辑'}
           </button>
         </>
       )
+    }
     if (row.isLink) return null
     const pending = busy && notice.name === row.name ? notice.action : null
     const applying = pending && pending !== '卸载'
@@ -340,26 +427,37 @@ function Page({ ctx, session }) {
     return (
       <>
         <button
-          disabled={!canApply}
-          aria-busy={Boolean(applying)}
-          className={canApply || applying ? 'primary' : ''}
-          onClick={() => confirm(row, primary)}
+          disabled={!canEdit}
+          title={row.withdrawn || !row.sources?.[row.version] ? '最新版暂时无法复制，请稍后刷新再试' : undefined}
+          onClick={() => open({ type: 'create', row })}
         >
-          {applying ? pending + '中' : primary}
+          {!detail && <Icon name="edit" size={14} />}
+          编辑
         </button>
+        {(row.removable || pending === '卸载') && (
+          <button
+            className="ym-remove"
+            disabled={!canRemove}
+            aria-busy={pending === '卸载'}
+            onClick={() => confirm(row, '卸载')}
+          >
+            {!detail && <Icon name="remove" size={14} />}
+            {pending === '卸载' ? '卸载中' : '卸载'}
+          </button>
+        )}
         {detail && row.canEnable && row.action === '更新' && (
           <button disabled={!canApply} onClick={() => confirm(row, '启用')}>启用</button>
         )}
-        <button disabled={!canRemove} aria-busy={pending === '卸载'} onClick={() => confirm(row, '卸载')}>
-          {pending === '卸载' ? '卸载中' : '卸载'}
-        </button>
-        <button
-          disabled={!canEdit}
-          title={!row.withdrawn && !row.sources ? '暂无可编辑的源码' : undefined}
-          onClick={() => open({ type: 'create', row })}
-        >
-          编辑
-        </button>
+        {(primary !== '已安装' || applying) && (
+          <button
+            disabled={!canApply}
+            aria-busy={Boolean(applying)}
+            className={canApply || applying ? 'primary' : ''}
+            onClick={() => confirm(row, primary)}
+          >
+            {applying ? pending + '中' : primary}
+          </button>
+        )}
       </>
     )
   }
@@ -379,34 +477,53 @@ function Page({ ctx, session }) {
           <h1>技能市场</h1>
           <p>增强企业 AI 能力，从技能市场开始</p>
         </div>
-        <div className="ym-updates">
-          <button className="primary" onClick={checkUpdates} disabled={busy || manual} aria-busy={manual}>
-            {manual ? '检查中…' : '技能更新'}
-            {updates.length > 0 && <b>{updates.length}</b>}
+        <div className="ym-head-actions" role="group" aria-label="技能市场操作">
+          <button
+            className="ym-refresh"
+            data-refreshed={refreshed}
+            onClick={() => refreshMarket('refresh')}
+            disabled={headerBusy}
+            aria-busy={refreshing}
+            title="刷新市场列表和本机安装状态"
+          >
+            <Icon name={refreshed ? 'check' : 'refresh'} size={16} />
+            <span aria-live="polite">{refreshing ? '刷新中' : refreshed ? '已刷新' : '刷新'}</span>
           </button>
-          {updates.length > 0 && !modal && (
-            <div className="ym-hover">
-              <section>
-                <strong>有 {updates.length} 个插件可更新</strong>
-                {updates.map((r) => (
-                  <div key={r.name} className="ym-version">
-                    <span>{r.title}</span>
-                    <small>
-                      {r.current} → {r.version}
-                    </small>
-                  </div>
-                ))}
-                <p>
-                  {state.error || updates.some((r) => r.lastUpdate) || !state.verified
-                    ? '上次检查结果，请重试'
-                    : '点击「技能更新」后选择「更新」或「全部更新」'}
-                </p>
-              </section>
-            </div>
-          )}
+          <div className="ym-updates">
+            <button
+              className="primary"
+              onClick={() => refreshMarket('updates')}
+              disabled={headerBusy}
+              aria-busy={checking}
+            >
+              <Icon name="sync" size={16} />
+              <span>{checking ? '检查中…' : '技能更新'}</span>
+              {updates.length > 0 && <b>{updates.length > 99 ? '99+' : updates.length}</b>}
+            </button>
+            {updates.length > 0 && !modal && !manual && (
+              <div className="ym-hover">
+                <section>
+                  <strong>有 {updates.length} 个插件可更新</strong>
+                  {updates.map((r) => (
+                    <div key={r.name} className="ym-version">
+                      <span>{r.title}</span>
+                      <small>
+                        {r.current} → {r.version}
+                      </small>
+                    </div>
+                  ))}
+                  <p>
+                    {state.error || updates.some((r) => r.lastUpdate) || !state.verified
+                      ? '上次检查结果，请重试'
+                      : '点击「技能更新」后选择「更新」或「全部更新」'}
+                  </p>
+                </section>
+              </div>
+            )}
+          </div>
         </div>
       </header>
-      <nav>
+      <nav aria-label="技能分类">
         {Object.entries(tabs).map(([key, label]) => (
           <button key={key} aria-pressed={tab === key} onClick={() => switchTo(key)}>
             <Icon name={key} />
@@ -417,21 +534,23 @@ function Page({ ctx, session }) {
       </nav>
       {tab !== 'data' && (
         <div className="ym-bar">
-          <label>
-            <Icon name="search" />
-            <input
-              aria-label="搜索"
-              type="search"
-              value={q}
-              onChange={(e) => navigate(e.target.value, search)}
-              placeholder={'搜索' + tabs[tab] + '名称、描述或包名'}
+          <div className="ym-query" data-filtered={Boolean(status)}>
+            <label>
+              <Icon name="search" />
+              <input
+                aria-label="搜索"
+                type="search"
+                value={q}
+                onChange={(e) => navigate(e.target.value, search)}
+                placeholder="搜索名称、描述或包名"
+              />
+            </label>
+            <StatusFilter
+              value={status}
+              options={statusOptions(tab, rows)}
+              onSelect={(value) => navigate(value, select)}
             />
-          </label>
-          <StatusFilter
-            value={status}
-            options={statusOptions(tab, rows)}
-            onSelect={(value) => navigate(value, select)}
-          />
+          </div>
           <BulkActions
             targets={bulkTargets(tab, state.verified ? rows : [])}
             visible={visible}
@@ -447,23 +566,22 @@ function Page({ ctx, session }) {
                 <Icon name="plus" />
                 新建插件
               </button>
-              {state.verified && <Import items={state.items} onRead={edit} report={report} />}
+              {state.verified && <Import items={state.items} onRead={edit} report={(text) => notify(text, 'error')} />}
             </>
           )}
         </div>
       )}
-      {(state.error || note) && (
-        <div className="ym-note" role="status">
-          {state.error || note}
-          {state.error ? (
-            <button disabled={busy || manual} onClick={checkUpdates}>
-              重试
-            </button>
-          ) : (
-            <button aria-label="关闭提示" onClick={() => report('')}>
-              <Icon name="close" />
-            </button>
-          )}
+      {tab === 'mine' && copyError && (
+        <div className="ym-note" role="alert">
+          {copyError}<button onClick={() => reloadCopies((n) => n + 1)}>重试</button>
+        </div>
+      )}
+      {state.error && (
+        <div className="ym-note" role="alert">
+          {state.error}
+          <button disabled={headerBusy} onClick={() => refreshMarket(retryMode.current)}>
+            重试
+          </button>
         </div>
       )}
       {notice && !modal && <OperationNotice notice={notice} dismiss={operations.dismiss} />}
@@ -471,21 +589,31 @@ function Page({ ctx, session }) {
         {filtered.length > 0 ? (
           <div className="ym-grid">
             {visible.map((r) => (
-              <article key={r.name + Boolean(r.copy)}>
-                <button className="ym-face" onClick={() => details(r)} aria-label={'查看' + r.title + '详情'}>
+              <article key={r.copy?.id || r.name}>
+                <button
+                  className="ym-face"
+                  onClick={() => details(r)}
+                  aria-label={'查看' + r.title + '详情'}
+                  aria-description={cardStatus(r) + '，版本 ' + (r.current || r.version)}
+                >
                   <span className="ym-icon">
-                    <Icon name={r.name === '@yesgo-dsh/brand' ? 'brand' : tab} size={22} />
+                    <Icon name={cardIcons[r.name] || tab} size={22} />
                   </span>
                   <span className="ym-name">
                     <strong title={r.title}>{r.title}</strong>
-                    <small>v{r.current || r.version}</small>
+                    <small>
+                      v{r.current || r.version}
+                      {r.action === '更新' && r.current && ' → v' + r.version}
+                    </small>
                   </span>
                   <span className="ym-state" data-status={cardStatus(r)}>{cardStatus(r)}</span>
                 </button>
                 <p>{r.description}</p>
                 <footer className="ym-actions">
+                  <button className="ym-details" onClick={() => details(r)}>
+                    详情<Icon name="right" size={14} />
+                  </button>
                   {buttons(r)}
-                  <button onClick={() => details(r)}>详情</button>
                 </footer>
               </article>
             ))}
@@ -507,7 +635,7 @@ function Page({ ctx, session }) {
             {noResults ? (
               <button onClick={() => navigate('', reset)}>清空筛选</button>
             ) : tab === 'mine' ? (
-              <p>新建插件，或从「功能插件」选择「编辑」。下载源码并在本机修改后，选择源码目录导出交付包。</p>
+              <p>可以新建插件，或在技能市场点「编辑」，把最新版复制到这里。</p>
             ) : (
               <p>
                 {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '发布后的插件会显示在这里。'}
@@ -534,9 +662,14 @@ function Page({ ctx, session }) {
       {modal?.type === 'detail' && (
         <Modal title={row.title} close={close}>
           <p>{row.description}</p>
-          <code>{row.name}</code>
+          {row.copy ? (
+            <>
+              <p>点「{row.copy.sessionId ? '继续编辑' : '开始编辑'}」进入开发兔对话，只修改这份副本。改好后点「导出」，把压缩包交给负责人审核。</p>
+              <code className="ym-path">{row.copy.path}</code>
+            </>
+          ) : <code>{row.name}</code>}
           <p>
-            {row.status}　{row.current && '本机 v' + row.current}　
+            {row.status}　{row.current && (row.copy ? '副本 v' : '本机 v') + row.current}　
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
           {row.canEnable && <p>当前插件已停用，启用后即可使用，无需重新安装。</p>}
@@ -545,25 +678,37 @@ function Page({ ctx, session }) {
         </Modal>
       )}
       {modal?.type === 'create' && (
-        <Modal title={row ? '编辑 · ' + row.title : '新建插件'} close={close}>
-          <Create row={row} items={state.items} bundles={state.bundles} onRead={edit} />
+        <Modal title={row ? '编辑「' + row.title + '」' : '新建插件'} close={close}>
+          <Create row={row} store={store} onRead={edit} />
         </Modal>
       )}
-      {modal?.type === 'replace' && (
-        <Modal title="替换同名开发副本？" close={close}>
-          <code>{modal.copy.name}</code>
-          <p>当前列表已有同名副本。替换后无法恢复原会话副本，请先下载保存。本机文件和已安装插件不会改变。</p>
+      {modal?.type === 'recover' && (
+        <Modal title={'为「' + copyTitle(modal.copy) + '」新建对话？'} close={close}>
+          <p>{modal.reason}</p>
+          <p>副本和已有的修改都会保留。新对话不会带入之前的聊天记录，原来的对话也不能再修改这份副本。</p>
           <footer>
-            <button onClick={close}>取消</button>
-            <button className="primary" onClick={() => edit(modal.copy, true)}>
-              确认替换
-            </button>
+            <button disabled={!!copyBusy} onClick={close}>取消</button>
+            <button className="primary" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'replace')}>新建对话</button>
           </footer>
         </Modal>
       )}
-      {modal?.type === 'export' && (
-        <Modal title={'导出 ' + row.name} close={close}>
-          <Delivery copy={row.copy} close={close} />
+      {modal?.type === 'delete' && (
+        <Modal title={'删除「' + copyTitle(modal.copy) + '」副本？'} close={close}>
+          <p>v{modal.copy.version} · 创建于 {new Date(modal.copy.created).toLocaleString('zh-CN')}</p>
+          <p className="ym-copy-intro">
+            {modal.info.state === 'missing'
+              ? '原来的文件夹已找不到，只会从「我的插件」移除这条记录。'
+              : '这份副本和里面的文件会移到' + modal.info.trash + '。正在使用的插件和其他副本不受影响。'}
+          </p>
+          {copyWarnings[modal.info.state] && (
+            <p className="ym-copy-warning"><Icon name="alert" size={16} />{copyWarnings[modal.info.state]}</p>
+          )}
+          <footer>
+            <button disabled={!!copyBusy} onClick={close}>取消</button>
+            <button className="primary ym-delete" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'delete')}>
+              {copyBusy ? '正在删除…' : '确认删除'}
+            </button>
+          </footer>
         </Modal>
       )}
       {modal?.type === 'confirm' && (
@@ -608,7 +753,6 @@ function apply(ctx) {
       page: 1,
       scroll: 0,
     },
-    devCopies: new Map(),
   }
   ctx.slots.inject('main', () =>
     ctx.slots.register({ name: 'main', key: id }, () => <Page ctx={ctx} session={session} />),
@@ -617,4 +761,4 @@ function apply(ctx) {
     ctx.slots.register({ name: 'sidebar.panellist', id, order: 5, label: () => '技能市场' }, Icon),
   )
 }
-plugin = { inject: ['slots', 'layout', 'remote', 'remote.pluginManager'], apply }
+plugin = { inject: ['slots', 'layout', 'uiWorkspace', 'sessions', 'remote', 'remote.pluginManager'], apply }

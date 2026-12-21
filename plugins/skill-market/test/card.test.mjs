@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cardActions, cardStatus, matchesStatus, statusOptions } from '../src/card.js'
 
-const source = { sources: { '1.0.0': {} } }
+const source = { version: '1.0.0', sources: { '1.0.0': {} } }
 const upgrade = { ...source, status: '可更新', current: '1.0.0', action: '更新', removable: true }
 test('market filter choices stay fixed for empty and single-status tabs, drafts retain their own states', () => {
   const choices = ['已安装', '未安装', '可更新']
@@ -35,6 +35,11 @@ test('unverified cards preserve labels without permitting mutations', () => {
   assert.equal(cardActions({ ...upgrade, removable: false }, false).canRemove, false)
   assert.equal(cardActions({ ...upgrade, sources: {} }, false).canEdit, false)
   assert.equal(cardActions({ ...upgrade, withdrawn: true, action: null }, false).canEdit, false)
+})
+test('edit needs the market version even if the installed version can be copied', () => {
+  const row = { ...upgrade, version: '1.1.0' }
+  assert.equal(cardActions(row, false).canEdit, false)
+  assert.equal(cardActions({ ...row, sources: { '1.1.0': {} } }, false).canEdit, true)
 })
 test('installation labels stay separate from activation and diagnostics', () => {
   const disabled = { ...upgrade, action: null, installed: true, enabled: false, canEnable: true, status: '已安装' }

@@ -1,26 +1,13 @@
-import { starter, fromRelease, sourceFiles } from './drafts.js'
-import { zipSync } from 'fflate'
+import { starter, fromRelease } from './drafts.js'
 import { id } from './market.js'
+import { Icon } from './icons.jsx'
 const cache = __CACHE__
 
-export function saveZip(filename, files) {
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([zipSync(files, { level: 1 })], { type: 'application/zip' }))
-  link.download = filename + '.zip'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-}
-export function downloadSource(copy) {
-  saveZip(copy.name.split('/')[1] + '-' + copy.version + '-source', sourceFiles(copy))
-}
-export function Create({ row, items, bundles, onRead }) {
+export function Create({ row, store, onRead }) {
   const [title, setTitle] = React.useState('')
   const [slug, setSlug] = React.useState('')
   const [error, report] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const [version, select] = React.useState(
-    row?.sources?.[row.current] ? row.current : row?.history.findLast((v) => row.sources[v]),
-  )
   const active = React.useRef(true)
   React.useEffect(() => {
     active.current = true
@@ -33,8 +20,16 @@ export function Create({ row, items, bundles, onRead }) {
     report('')
     try {
       let copy
-      if (row) copy = await fromRelease(row, version, cache)
-      else {
+      if (row) {
+        // The dialog may have been open while a new release was published.
+        const refreshed = await store.refresh('manual')
+        if (!active.current) return
+        if (!refreshed) throw Error('暂时查不到最新版，请检查网络后重试。')
+        const latest = store.read().items.find((item) => item.name === row.name)
+        if (!latest || latest.withdrawn) throw Error('这个插件已下架，暂时无法复制。')
+        copy = await fromRelease(latest, cache)
+      } else {
+        const { items, bundles } = store.read()
         copy = starter(
           slug,
           title,
@@ -43,9 +38,11 @@ export function Create({ row, items, bundles, onRead }) {
         if (copy.name === id || [...items, ...bundles].some((x) => x.name === copy.name))
           throw Error('同名插件已存在，请从插件详情创建副本或换一个名称')
       }
-      if (active.current) onRead(copy)
+      if (active.current) await onRead(copy)
     } catch (e) {
-      if (active.current) report(e.message)
+      if (active.current) report(row && (e instanceof TypeError || e.name === 'TimeoutError')
+        ? '复制没有完成，请检查网络后再试。'
+        : e.message)
     } finally {
       if (active.current) setBusy(false)
     }
@@ -53,24 +50,10 @@ export function Create({ row, items, bundles, onRead }) {
   return (
     <>
       {row ? (
-        <>
-          <p>{row.name} · 选择已发布的源码版本。创建副本不会替换当前安装。</p>
-          <label>
-            基础版本　
-            <select value={version} onChange={(e) => select(e.target.value)} disabled={busy}>
-              {row.history
-                .filter((v) => row.sources[v])
-                .map((v) => (
-                  <option key={v} value={v}>
-                    v{v}
-                    {v === row.current ? '（本机）' : ''}
-                    {v === row.version ? '（目录）' : ''}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <code>提交 {row.sources[version].commit.slice(0, 12)}</code>
-        </>
+        <p className="ym-copy-intro">
+          确认后，最新版会自动复制到「我的插件」，不会影响正在使用的插件。
+          点「开始编辑」，告诉开发兔你想改什么。改好后点「导出」，把压缩包交给负责人审核。
+        </p>
       ) : (
         <>
           <label>
@@ -93,12 +76,13 @@ export function Create({ row, items, bundles, onRead }) {
           </label>
           <code>@yesgo-dsh/{slug || '…'}</code>
           <p>生成带 YesGo 图标的基础插件模板，不会注册包名、安装或发布。</p>
+          <p>在「我的插件」点「开始编辑」，告诉开发兔你想做什么。</p>
         </>
       )}
-      <p>在「我的插件」下载源码，解压并编辑，再选择修改后的目录交付。</p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy} onClick={create}>
-        {busy ? '正在校验源码…' : row ? '创建开发副本' : '生成模板'}
+      <button className="primary" disabled={busy} aria-busy={busy} onClick={create}>
+        {row && <Icon name="copy" size={16} />}
+        {row ? (busy ? '正在复制最新版…' : '复制到「我的插件」') : '生成模板'}
       </button>
     </>
   )

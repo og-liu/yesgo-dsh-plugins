@@ -1,13 +1,73 @@
-import { strToU8 } from 'fflate'
+import { strToU8, zipSync } from 'fflate'
 import { Icon } from './icons.jsx'
-import { saveZip } from './create.jsx'
-import { draft, sourceFiles } from './drafts.js'
+import { draft, fileChanges, safePath, sourceFiles } from './drafts.js'
+
+export async function workspace(action, params = {}) {
+  let response
+  try {
+    response = await fetch('/yesgo-skill-market/workspace', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-YesGo-Market': '1' },
+      body: JSON.stringify({ action, params }),
+    })
+  } catch {
+    throw Error('与本机 DSH 的连接中断，请刷新页面后重试。')
+  }
+  if (response.status === 401) throw Error('登录已失效，请重新打开本机 DSH。')
+  if (response.status === 403) throw Error('请在这台电脑的 DSH 中操作插件副本。')
+  if ([404, 405].includes(response.status) || response.headers.get('content-type')?.includes('text/html'))
+    throw Error('DSH 还没有加载新版技能市场，请重启 DSH 后再试。')
+  const body = await response.json().catch(() => null)
+  if (!response.ok || body?.result === undefined)
+    throw Error(body?.error || '无法读取本机副本，请刷新页面后重试。')
+  return body.result
+}
+
+function encode(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 16384)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
+  return btoa(binary)
+}
+
+export function saveCopy(copy, title) {
+  const files = Object.fromEntries(Object.entries(copy.contents).map(([path, bytes]) => [path, encode(bytes)]))
+  return workspace('create', { name: copy.name, title, base: copy.base, fresh: copy.fresh, files })
+}
+
+export async function exportCopy(copy, items) {
+  // Read at export time so edits made by an external editor or AI are included.
+  const { files, skipped, revision } = await workspace('export', { id: copy.id })
+  const contents = Object.create(null)
+  for (const [path, data] of Object.entries(files)) {
+    if (!safePath(path)) throw Error('文件名不受支持，请检查副本文件夹。')
+    contents[path] = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+  }
+  const pkg = JSON.parse(new TextDecoder().decode(contents['package.json']))
+  const base = copy.base
+  const original = items.find((item) => item.name === copy.name)?.sources?.[base?.version]
+  const changes = original && original.commit === base.commit ? await fileChanges(contents, original) : undefined
+  const meta = {
+    name: copy.name, version: pkg.version, base: base?.version, commit: base?.commit,
+    changes, exportedAt: new Date().toISOString(),
+  }
+  const bundle = sourceFiles({ contents, base })
+  bundle['yesgo-delivery.json'] = strToU8(JSON.stringify(meta, null, 2))
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([zipSync(bundle, { level: 1 })], { type: 'application/zip' }))
+  link.download = copy.name.split('/')[1] + '-' + Date.now() + '.zip'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  // A generated ZIP is not proof that the user kept the download.
+  await workspace('exported', { id: copy.id, revision }).catch(() => {})
+  return skipped
+}
 
 export function Import({ onRead, report, items }) {
   return (
     <label className="ym-btn">
-      <Icon name="plus" />
-      选择源码目录
+      <Icon name="folder" />
+      导入已有插件
       <input
         type="file"
         ref={(el) => {
@@ -19,70 +79,12 @@ export function Import({ onRead, report, items }) {
           e.target.value = ''
           if (!files.length) return
           try {
-            onRead(await draft(files, items))
+            await onRead(await draft(files, items))
           } catch (err) {
             report(err.message)
           }
         }}
       />
     </label>
-  )
-}
-export function Delivery({ copy, close }) {
-  const [notes, setNotes] = React.useState('')
-  const [base, setBase] = React.useState(copy.base?.version ?? (copy.fresh ? '新建' : ''))
-  const [checked, setChecked] = React.useState(false)
-  const files = Object.keys(copy.contents)
-  function download() {
-    const meta = {
-      name: copy.name,
-      version: copy.version,
-      base: base.trim(),
-      commit: copy.base?.commit,
-      changes: copy.changes,
-      notes: notes.trim(),
-      exportedAt: new Date().toISOString(),
-    }
-    const extra = { 'yesgo-delivery.json': strToU8(JSON.stringify(meta, null, 2)) }
-    saveZip(copy.name.split('/')[1] + '-delivery-' + Date.now(), { ...sourceFiles(copy), ...extra })
-    close()
-  }
-  return (
-    <>
-      <p>从已选择的文件导出，修改源码后请重新选择目录。压缩包另附交付说明。</p>
-      <details>
-        <summary>
-          查看 {files.length} 个文件 · 已跳过 {copy.skipped} 个文件
-        </summary>
-        <pre>{files.join('\n')}</pre>
-      </details>
-      {copy.base && <code>基础提交 {copy.base.commit.slice(0, 12)}</code>}
-      {copy.changes && (
-        <details open>
-          <summary>文件变化 · {copy.changes.length}</summary>
-          <pre>{copy.changes.join('\n') || '与基础版本一致'}</pre>
-        </details>
-      )}
-      <label>
-        基础版本或提交号
-        <input
-          readOnly={!!copy.base}
-          value={base}
-          onChange={(e) => setBase(e.target.value)}
-          placeholder="首次开发请填“新建”"
-        />
-      </label>
-      <label>
-        修改说明与测试结果
-        <textarea rows="3" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </label>
-      <label>
-        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />{' '}
-        已检查文件内容，确认不包含密钥或业务数据
-      </label>
-      <button className="primary" disabled={!checked || !base.trim() || !notes.trim()} onClick={download}>
-        导出源码 ZIP
-      </button>
-    </>
   )
 }

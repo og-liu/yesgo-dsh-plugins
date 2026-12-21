@@ -48,6 +48,11 @@ function setup() {
     })
   return x
 }
+test('export immediately after reopening can compare local copies before the network check', () => {
+  const initial = setup().make().read()
+  assert.deepEqual(initial.items[0].sources, fixtureCatalog().items[0].sources)
+  assert.equal(initial.verified, false)
+})
 test('manual retry requests a fresh index and keeps stale history read-only until verified', async () => {
   const builtin = fixtureCatalog()
   builtin.remote = 'https://example.invalid/catalog.json'
@@ -86,6 +91,19 @@ test('switching panels retains rows and badge without repeated remote requests',
   await store.refresh('changed')
   assert.equal(store.read().rows[0].status, '已安装')
   assert.equal(x.requests, 1)
+})
+test('manual refresh rechecks the catalog, inventory and update badge even with a warm cache', async () => {
+  const x = setup()
+  const store = x.make()
+  await store.refresh()
+  assert.equal(store.read().rows[0].action, '更新')
+  x.current = '0.1.6'
+  await store.refresh('manual')
+  assert.equal(store.read().rows[0].status, '已安装')
+  x.current = '0.1.5'
+  await store.refresh('manual')
+  assert.equal(store.read().rows[0].action, '更新')
+  assert.deepEqual([x.requests, x.reads, x.versions], [3, 3, 2])
 })
 test('manual and timed refresh share one active fetch; changed inventory is re-read', async () => {
   const x = setup(),

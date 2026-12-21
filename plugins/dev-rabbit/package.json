@@ -1,0 +1,38 @@
+{
+  "name": "@yesgo-dsh/dev-rabbit",
+  "version": "0.1.0",
+  "description": "把口述经验、制度和现有材料整理成可执行的流程、操作手册与插件开发文档。",
+  "type": "module",
+  "license": "MIT",
+  "icon": "./assets/default-logo.png",
+  "exports": {
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/default-logo.png"
+  },
+  "files": [
+    "assets/default-logo.png",
+    "cordis.patch.yml",
+    "skills/dev-rabbit/SKILL.md",
+    "locale/zh.json",
+    "locale/en.json",
+    "docs/DETAIL.md",
+    "README.md"
+  ],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "yesgo": {
+    "title": "开发兔",
+    "kind": "staff",
+    "category": "插件开发",
+    "order": 12
+  },
+  "engines": { "dsh": ">=0.3.0-rc.4 <0.4.0" },
+  "keywords": ["dsh", "deepseek-harness", "yesgo", "agent-preset", "plugin-development"],
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/og-liu/yesgo-dsh-plugins.git",
+    "directory": "plugins/dev-rabbit"
+  },
+  "publishConfig": { "access": "public" }
+}

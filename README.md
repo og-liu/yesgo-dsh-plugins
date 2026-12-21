@@ -7,6 +7,7 @@
 | [品牌配置](plugins/brand/) | `@yesgo-dsh/brand` | 自定义侧栏、首页品牌和欢迎语 |
 | [技能市场](plugins/skill-market/) | `@yesgo-dsh/skill-market` | 浏览受控目录、管理更新、导出源码 |
 | [文档兔](plugins/doc-expert/) | `@yesgo-dsh/doc-expert` | 整理制度、操作手册和企业知识文档，交付 Markdown 文件 |
+| [开发兔](plugins/dev-rabbit/) | `@yesgo-dsh/dev-rabbit` | 在独立对话中修改技能市场的插件副本，确认版本并准备交付 |
 | [知识文档](plugins/knowledge-doc/) | `@yesgo-dsh/knowledge-doc` | 管理企业资料，支持文档兔入库、按岗位和功能授权引用 |
 
 ## 开发与交付
@@ -32,4 +33,4 @@ npm pack --ignore-scripts --workspace=@yesgo-dsh/brand
 
 [查看官方 DSH 插件列表图标](plugins/skill-market/docs/plugins.png) · [查看「我的插件」开发副本](plugins/skill-market/docs/mine.png)
 
-在「功能插件」选「编辑」，从指定版本创建独立副本。修改下载的源码后，在「我的插件」重新选择目录，核对变化并导出给负责人。关闭 DSH 前请下载保存。
+在插件卡片选「编辑」，将最新版复制到「我的插件」。安装开发兔后，点「开始编辑」进入这份副本的对话，稍后可以点「继续编辑」接着修改。确认后点「导出」，将源码压缩包交给负责人审核。

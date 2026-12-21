@@ -32,7 +32,7 @@ const toFiles = (map) =>
     arrayBuffer: async () => data,
   }))
 test('download, edit and reimport track modified, deleted and added files without uploading', async () => {
-  const copy = await fromRelease(brand, brand.version, cached)
+  const copy = await fromRelease(brand, cached)
   const files = sourceFiles(copy)
   assert.deepEqual((await draft(toFiles(files), [brand])).changes, [])
   files['index.js'] = Buffer.from('updated')
@@ -44,26 +44,40 @@ test('download, edit and reimport track modified, deleted and added files withou
   assert.equal(updated.contents['yesgo-base.json'], undefined)
   await assert.rejects(draft(toFiles(files), []), /不匹配/)
 })
-test('pinned history version validates each remote file and package', async () => {
+test('edit copies only the latest market version, using its pinned source and file hashes', async () => {
   let count = 0
-  const older = await fromRelease(brand, '0.1.3', cached, async (url, opts) => {
+  const partial = { ...cached }
+  delete partial[brand.sources[brand.version].files['package.json']]
+  const copy = await fromRelease({ ...brand, current: '0.1.3' }, partial, async (url, opts) => {
     assert.equal(opts.credentials, 'omit')
     assert.equal(
       url,
       'https://raw.githubusercontent.com/og-liu/yesgo-dsh-plugins/' +
-        brand.sources['0.1.3'].commit +
+        brand.commit +
         '/plugins/brand/package.json',
     )
     count++
-    return new Response(manifest('0.1.3'))
+    return new Response(manifest(brand.version))
   })
   assert.equal(count, 1)
-  assert.equal(older.version, '0.1.3')
+  assert.equal(copy.version, brand.version)
+  assert.equal(copy.base.commit, brand.commit)
   await assert.rejects(
-    fromRelease(brand, brand.version, {}, async () => new Response('corrupt')),
+    fromRelease(brand, {}, async () => new Response('corrupt')),
     /校验失败/,
   )
-  await assert.rejects(fromRelease({ ...brand, withdrawn: true }, brand.version, cached), /未提供源码/)
+  await assert.rejects(fromRelease({ ...brand, withdrawn: true }, cached), /无法复制/)
+})
+test('no fallback to historical sources, but earlier downloaded work can still be imported', async () => {
+  const previous = '0.1.3'
+  const item = { ...brand, current: previous, sources: { [previous]: brand.sources[previous] } }
+  await assert.rejects(fromRelease(item, cached, async () => assert.fail('unexpected request')), /最新版暂时无法复制/)
+  const base = { name: brand.name, version: previous, commit: item.sources[previous].commit }
+  const imported = await draft(toFiles({
+    'package.json': Buffer.from(manifest(previous)),
+    'yesgo-base.json': Buffer.from(JSON.stringify(base)),
+  }), [brand])
+  assert.deepEqual(imported.base, base)
 })
 test('starter is private with the exact icon, clean package ID and install patch', async () => {
   const logo = readFileSync(new URL('../assets/default-logo.png', import.meta.url))
@@ -89,7 +103,7 @@ test('unsafe paths, credentials and misleading base records are rejected', async
     'a/.env',
   ])
     assert.equal(safePath(path), false)
-  const copy = await fromRelease(brand, brand.version, cached)
+  const copy = await fromRelease(brand, cached)
   copy.base.commit = '0'.repeat(40)
   await assert.rejects(draft(toFiles(sourceFiles(copy)), [brand]), /不匹配/)
 })

@@ -23,6 +23,6 @@ export function cardActions(row, blocked) {
     primary,
     canApply: !blocked && (row.action === '安装' || row.action === '更新' || row.canEnable === true),
     canRemove: !blocked && row.removable === true,
-    canEdit: !blocked && !row.withdrawn && Object.keys(row.sources ?? {}).length > 0,
+    canEdit: !blocked && !row.withdrawn && Boolean(row.sources?.[row.version]),
   }
 }

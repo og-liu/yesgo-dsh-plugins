@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "YesGo Plugin Developer",
+    "description": "Edit a linked plugin copy in chat and prepare it for review.",
+    "detail": "docs/DETAIL.md"
+  }
+}

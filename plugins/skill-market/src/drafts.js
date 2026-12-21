@@ -1,4 +1,4 @@
-// Selected sources stay in memory. Never run or upload developer code.
+// Shared by the browser and the local DSH host. Never run or upload draft code.
 const ignore =
   /^(\.|node_modules$|coverage$|__MACOSX$|credentials?(?:\.|$)|secrets?(?:\.|$)|id_rsa|id_ed25519|__proto__$|constructor$|prototype$|yesgo-(base|delivery)\.json$)/i
 const fileType = /\.(?:[cm]?[jt]sx?|json|md|ya?ml|css|html|txt|svg|png|jpg|webp)$|^LICENSE$/i
@@ -51,14 +51,17 @@ function readPackage(contents) {
     typeof pkg.version !== 'string' ||
     !pkg.dsh?.bundle?.patch
   )
-    throw Error('请选择包含 @yesgo-dsh 插件 package.json 的源码目录')
+    throw Error('没有找到有效的插件。请选择解压后包含 package.json 的插件文件夹。')
   return pkg
 }
-export async function fromRelease(item, version, cached = {}, request = fetch) {
+// New copies always start at the current market version. Older manifests are
+// retained so previously downloaded work can still be imported and compared.
+export async function fromRelease(item, cached = {}, request = fetch) {
   validateSources(item)
+  const version = item.version
   const source = item.sources?.[version]
   if (item.withdrawn || !source || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.directory))
-    throw Error('该版本暂未提供源码')
+    throw Error('最新版暂时无法复制，请稍后刷新技能市场再试。')
   const contents = Object.create(null)
   let total = 0
   for (const [path, digest] of Object.entries(source.files)) {
@@ -77,13 +80,13 @@ export async function fromRelease(item, version, cached = {}, request = fetch) {
         redirect: 'error',
         signal: AbortSignal.timeout(12000),
       })
-      if (!res.ok) throw Error('源码下载失败，请检查网络后重试')
+      if (!res.ok) throw Error('文件下载失败，请检查网络后重试。')
       limit(total + Number(res.headers.get('content-length')), 0)
       bytes = new Uint8Array(await res.arrayBuffer())
     }
     total += bytes.length
     limit(total, 0)
-    if ((await hash(bytes)) !== digest) throw Error('源码校验失败，未创建副本')
+    if ((await hash(bytes)) !== digest) throw Error('文件校验失败，未创建副本，请稍后重试。')
     contents[path] = bytes
   }
   const pkg = readPackage(contents)
@@ -131,7 +134,7 @@ export function starter(slug, title, logo) {
       'index.js': text('export function apply(ctx) {\n  // 在此实现插件逻辑\n}\n'),
       'cordis.patch.yml': text('- insert:\n    - id: yesgo-' + slug + "\n      name: '" + name + "'\n"),
       'README.md': text(
-        '# ' + title.trim() + '\n\n在隔离的 DSH 配置中测试，修改后从“我的插件”选择本目录导出。\n',
+        '# ' + title.trim() + '\n\n在隔离的 DSH 配置中测试，修改保存后在「我的插件」点「导出」。\n',
       ),
     },
   }
@@ -147,7 +150,7 @@ export async function draft(files, items = []) {
       try {
         if (file.size < 2048) base = parse(await file.arrayBuffer())
       } catch {}
-      if (!base?.commit) throw Error('基础版本文件损坏，请重新获取源码')
+      if (!base?.commit) throw Error('副本信息已损坏，请从原压缩包中恢复 yesgo-base.json 文件。')
       continue
     }
     if (!safePath(path)) {
@@ -165,15 +168,19 @@ export async function draft(files, items = []) {
   const item = items.find((x) => x.name === pkg.name)
   const source = item?.sources?.[base.version]
   if (base.name !== pkg.name || !source || source.commit !== base.commit)
-    throw Error('副本与清单中的基础版本不匹配，请核对包名、版本和提交号')
+    throw Error('文件夹与原插件不匹配，请选择解压后修改的文件夹，保留原来的 yesgo-base.json 文件。')
   copy.base = { name: pkg.name, version: base.version, commit: source.commit }
-  copy.changes = []
-  for (const path of new Set([...Object.keys(source.files), ...Object.keys(contents)])) {
-    if (!contents[path]) copy.changes.push('删除 ' + path)
-    else if (!source.files[path]) copy.changes.push('新增 ' + path)
-    else if ((await hash(contents[path])) !== source.files[path]) copy.changes.push('修改 ' + path)
-  }
+  copy.changes = await fileChanges(contents, source)
   return copy
+}
+export async function fileChanges(contents, source) {
+  const changes = []
+  for (const path of new Set([...Object.keys(source.files), ...Object.keys(contents)])) {
+    if (!contents[path]) changes.push('删除 ' + path)
+    else if (!source.files[path]) changes.push('新增 ' + path)
+    else if ((await hash(contents[path])) !== source.files[path]) changes.push('修改 ' + path)
+  }
+  return changes
 }
 export function sourceFiles(copy) {
   return { ...copy.contents, ...(copy.base ? { 'yesgo-base.json': json(copy.base) } : {}) }

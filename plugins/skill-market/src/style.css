@@ -2,9 +2,12 @@
   position: relative;
   --blue: #3068e9;
   --paper: var(--dsw-alias-bg-base, #fff);
+  --surface: var(--dsw-alias-bg-layer-1, #fff);
   --ink: var(--dsw-alias-label-primary, #192432);
   --muted: var(--dsw-alias-label-secondary, #626d80);
   --line: var(--dsw-alias-border-l2, #e2e6ee);
+  --success: color-mix(in srgb, #09b272 66%, var(--ink));
+  --action: color-mix(in srgb, var(--dsw-alias-link, var(--blue)) 80%, var(--ink));
   --soft: color-mix(in srgb, var(--ink) 4%, var(--paper));
   --tint: color-mix(in srgb, var(--blue) 9%, var(--paper));
   --pad: clamp(16px, 3%, 38px);
@@ -67,14 +70,14 @@
   color: white;
   filter: brightness(0.94);
 }
-.ym-root :is(header, footer, nav, .ym-bar, .ym-note, .ym-pages) {
+.ym-root :where(header, footer, nav, .ym-bar, .ym-note, .ym-pages) {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .ym-root .ym-head {
-  padding: 26px var(--pad) 20px;
-  gap: 13px;
+  padding: 22px var(--pad) 14px;
+  gap: 12px;
 }
 .ym-root h1,
 .ym-root p {
@@ -108,9 +111,92 @@
   color: white;
   flex: none;
 }
-.ym-root .ym-head button {
+/* DSH's global superellipse changes the curve even at the same radius. */
+.ym-root .ym-head-actions,
+.ym-root .ym-head-actions :is(button, b) {
+  corner-shape: round;
+}
+.ym-root .ym-head-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 4px;
   margin-left: auto;
-  min-height: 36px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(17, 24, 39, .10), 0 3px 10px rgba(17, 24, 39, .06);
+}
+.ym-root .ym-head-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  flex: none;
+  font-size: 13px;
+  font-family: inherit;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, filter 120ms ease;
+}
+.ym-root .ym-head-actions button:disabled {
+  opacity: .62;
+  filter: none;
+}
+.ym-root .ym-refresh {
+  width: 84px;
+  color: var(--muted);
+  background: transparent;
+}
+.ym-root .ym-refresh:enabled:hover {
+  background: var(--tint);
+  color: var(--action);
+}
+.ym-root .ym-refresh[data-refreshed='true']:enabled {
+  color: var(--success);
+  background: color-mix(in srgb, #16b878 10%, var(--surface));
+}
+.ym-head-actions svg {
+  display: block;
+  flex: none;
+  stroke-width: 1.9;
+}
+.ym-head-actions button[aria-busy='true'] svg {
+  animation: ym-spin 800ms linear infinite;
+}
+.ym-root .ym-updates {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+}
+.ym-root .ym-updates button {
+  min-width: 108px;
+  padding: 0 16px;
+  background: linear-gradient(180deg, #4079f4, #2b61df);
+  box-shadow: 0 2px 5px #245ad92b;
+  color: #fff;
+  font-weight: 500;
+}
+.ym-root .ym-updates button:enabled:hover {
+  filter: brightness(1.06);
+}
+.ym-root .ym-updates button b {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-right: -5px;
+  border-radius: 9px;
+  background: #fff;
+  color: #2758cb;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
 }
 .ym-root p,
 .ym-root small {
@@ -119,62 +205,87 @@
 }
 .ym-root nav {
   border-bottom: 1px solid var(--line);
-  gap: 7px;
+  gap: 28px;
   overflow: auto;
   flex: none;
   padding: 0 var(--pad);
 }
-.ym-root nav button {
+.ym-root nav button[aria-pressed] {
   color: var(--muted);
+  background: transparent;
   border: 0;
   border-radius: 0;
   border-bottom: 2px solid transparent;
-  padding: 9px 14px 12px;
+  padding: 8px 0 11px;
   font-size: 14px;
+  transition: color 150ms;
 }
-.ym-root nav button[aria-pressed='true'] {
-  color: var(--blue);
+.ym-root nav button[aria-pressed='false']:enabled:hover {
+  color: var(--action);
+  border-color: transparent;
+}
+.ym-root nav button:focus-visible {
+  outline-offset: -2px;
+}
+.ym-root nav button[aria-pressed='true'],
+.ym-root nav button[aria-pressed='true']:hover {
+  color: var(--dsw-alias-link, var(--blue));
   border-color: currentColor;
   font-weight: 600;
 }
-.ym-root b {
-  border-radius: 6px;
+.ym-root nav b,
+.ym-root .ym-bulk b {
   background: var(--soft);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
   font-size: 11px;
   font-weight: 550;
   min-width: 20px;
   text-align: center;
-  padding: 1px 5px;
+  padding: 0 5px;
 }
-.ym-root button.primary b {
-  color: var(--blue);
-  background: #fff;
+.ym-root nav [aria-pressed='true'] b {
+  background: var(--tint);
 }
 .ym-root .ym-bar {
   flex-wrap: wrap;
-  padding: 7px 9px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  margin: 18px var(--pad) 2px;
-  box-shadow: 0 2px 5px #1b355008;
+  gap: 12px;
+  margin: 18px var(--pad) 0;
 }
-.ym-root .ym-bar label:first-child {
+.ym-root .ym-query {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex: 1 1 200px;
+  flex: 1 1 300px;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--soft);
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
   color: var(--muted);
-  padding: 0 10px;
+  padding: 0 4px 0 12px;
   transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
-.ym-root .ym-bar label:first-child:focus-within {
+.ym-root .ym-query:focus-within {
   border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
   background: var(--paper);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
+}
+.ym-root .ym-query label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+.ym-root .ym-query label svg {
+  flex: none;
+}
+.ym-root .ym-query label::after {
+  content: '';
+  height: 18px;
+  border-right: 1px solid var(--line);
 }
 .ym-root .ym-bar input[type='search'] {
   border: none;
@@ -191,7 +302,7 @@
 .ym-root .ym-filter {
   position: relative;
   flex: none;
-  max-width: 100%;
+  max-width: 48%;
 }
 .ym-root .ym-filter button {
   height: 32px;
@@ -201,12 +312,17 @@
   padding: 0 12px;
   background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   transition: background 150ms, color 150ms;
 }
 .ym-root .ym-filter > button {
   display: flex;
   max-width: 100%;
+  padding-inline: 8px;
+}
+.ym-root .ym-query[data-filtered='true'] .ym-filter > button {
+  color: var(--action);
+  background: var(--tint);
 }
 .ym-filter button span {
   overflow: hidden;
@@ -229,7 +345,7 @@
 .ym-root .ym-filter [role='listbox'] {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 40;
   width: max(100%, 168px);
   max-height: 320px;
@@ -239,7 +355,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   box-shadow: 0 12px 32px #11182724;
-  transform-origin: top left;
+  transform-origin: top right;
   transition: opacity 160ms, transform 180ms cubic-bezier(.22, 1, .36, 1), visibility 0s;
 }
 .ym-filter [role='listbox'][aria-hidden='true'] {
@@ -274,27 +390,40 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
+  flex-wrap: wrap;
   margin-left: auto;
   font-size: 13px;
 }
 .ym-root .ym-bulk button {
-  min-height: 32px;
+  min-height: 34px;
   border: none;
   border-radius: 8px;
+  gap: 5px;
   padding: 4px 10px;
   font-variant-numeric: tabular-nums;
 }
 .ym-root .ym-bulk button:not(.primary) {
   background: transparent;
+  color: var(--muted);
 }
 .ym-root .ym-bulk button:not(.primary):enabled:hover {
   background: var(--soft);
   color: var(--ink);
 }
+.ym-root .ym-bulk button[data-action='更新']:enabled {
+  background: var(--tint);
+  color: var(--action);
+}
+.ym-root .ym-bulk button[data-action='更新'] b {
+  background: var(--surface);
+  color: var(--action);
+}
+.ym-root .ym-bulk button[data-action='更新']:enabled:hover {
+  background: var(--blue);
+  color: white;
+}
 .ym-root .ym-bulk button:disabled {
-  opacity: 0.42;
+  opacity: 0.58;
   cursor: not-allowed;
 }
 .ym-root .ym-ask span {
@@ -319,30 +448,29 @@
 .ym-root main {
   flex: 1;
   overflow: auto;
-  padding: 18px var(--pad);
+  padding: 16px var(--pad);
   min-height: 0;
 }
 .ym-root .ym-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 .ym-root article {
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 196px;
-  padding: 12px 16px 10px;
-  gap: 12px;
+  padding: 15px 16px 9px;
+  gap: 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
+  border-radius: 14px;
+  background: var(--surface);
   transition: border-color 160ms, box-shadow 160ms;
 }
 .ym-root article:is(:hover, :focus-within) {
   border-color: var(--blue);
-  box-shadow: 0 4px 18px #24457412;
+  box-shadow: 0 4px 16px #24457414;
 }
 .ym-root .ym-face,
 .ym-root button.ym-face:enabled:hover {
@@ -359,14 +487,11 @@
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: 14px;
 }
-.ym-root .ym-face .ym-icon {
+.ym-root .ym-icon {
   width: 40px;
   height: 40px;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid currentColor;
 }
 .ym-root .ym-name {
   min-width: 0;
@@ -388,50 +513,92 @@
 .ym-root .ym-name small {
   font-size: 12px;
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 .ym-root .ym-state {
   flex: none;
-  margin: 2px 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
   align-self: flex-start;
   color: var(--muted);
+  background: var(--soft);
+  padding: 2px 8px;
+  border-radius: 12px;
   font-size: 12px;
+  line-height: 17px;
+}
+.ym-root .ym-state::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .ym-root .ym-state[data-status="已安装"] {
-  color: var(--dsw-alias-state-success-text, #168353);
+  color: var(--success);
+  background: color-mix(in srgb, #16b878 10%, var(--surface));
 }
 .ym-root .ym-state[data-status="可更新"] {
-  color: var(--blue);
+  color: var(--action);
+  background: var(--tint);
 }
 .ym-root article p {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   line-height: 20px;
+  min-height: 40px;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
 .ym-root article .ym-actions {
   position: relative;
   margin-top: auto;
-  gap: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l1, var(--soft));
+  padding-top: 6px;
+  gap: 4px;
   justify-content: flex-end;
   flex-wrap: wrap;
 }
 .ym-root article .ym-actions button {
   font-size: 13px;
-  min-height: 30px;
-  border-radius: 8px;
-  padding: 3px 0;
-  min-width: 0;
-  flex: 0 1 52px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 7px;
+  padding: 3px 7px;
+  gap: 4px;
+  background: transparent;
+  color: var(--muted);
+  transition: color 140ms, background-color 140ms;
 }
-.ym-root article .ym-actions button:first-child {
-  flex-basis: 54px;
+.ym-root article .ym-actions .ym-details {
+  margin-left: -7px;
+  margin-right: auto;
+  gap: 2px;
+  color: var(--action);
 }
-.ym-root article .ym-actions button:only-child {
-  flex: none;
+.ym-root article .ym-actions button:last-child:not(.primary, .ym-details) {
+  margin-right: -7px;
+}
+.ym-root article .ym-actions button:enabled:hover {
+  color: var(--blue);
+  background: var(--tint);
+}
+.ym-root article .ym-actions .ym-remove:enabled:hover,
+.ym-root dialog .ym-remove:enabled:hover,
+.ym-root .ym-bulk button[data-action='卸载']:enabled:hover {
+  color: var(--dsw-alias-state-error-primary, #ce3434);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.ym-root article .ym-actions button.primary,
+.ym-root article .ym-actions button.primary:enabled:hover {
+  color: #fff;
+  background: var(--blue);
   padding-inline: 12px;
 }
+.ym-root .ym-icon,
 .ym-root .ym-empty > span {
   color: var(--blue);
   background: var(--tint);
@@ -507,6 +674,35 @@
 .ym-root dialog header {
   justify-content: space-between;
 }
+.ym-root dialog .ym-copy-intro {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.ym-root dialog .ym-copy-intro ~ button {
+  min-height: 38px;
+}
+.ym-root dialog .ym-copy-warning {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+}
+.ym-root dialog .ym-copy-warning svg {
+  flex: none;
+  color: #d28a18;
+  margin-top: 2px;
+}
+.ym-root dialog button.ym-delete {
+  background: #cb3535;
+}
+.ym-root dialog .ym-path {
+  user-select: all;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ym-root dialog [role='alert'] {
+  color: var(--dsw-alias-state-error-primary, #ce3434);
+}
 .ym-root dialog footer {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -534,33 +730,29 @@
   margin-top: 5px;
 }
 @container (max-width: 740px) {
-  .ym-root .ym-bar:has(.ym-bulk) label:first-child {
+  .ym-root .ym-bar {
+    gap: 8px;
+  }
+  .ym-root .ym-bar:has(.ym-bulk) .ym-query {
     flex-basis: 100%;
+  }
+  .ym-root .ym-bulk {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-between;
   }
   .ym-root .ym-bulk button {
     padding-inline: 6px;
   }
 }
 @container (max-width: 520px) {
-  .ym-root .ym-bar:has(.ym-bulk) label:first-child {
-    flex: 1 1 120px;
-  }
-  .ym-root .ym-bar:has(.ym-bulk) [role='listbox'] {
-    left: auto;
-    right: 0;
-    transform-origin: top right;
-  }
   .ym-root .ym-bulk {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    padding-left: 0;
-    border-left: none;
     gap: 2px;
   }
   .ym-root .ym-bulk button {
     font-size: 12px;
     padding-inline: 4px;
+    gap: 3px;
   }
   .ym-root .ym-ask span {
     flex: 1 1 110px;
@@ -569,10 +761,6 @@
 @container (max-width: 300px) {
   .ym-root article {
     padding-inline: 10px;
-  }
-  .ym-root article .ym-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container (max-width:580px) {
@@ -589,19 +777,32 @@
     display: none;
   }
   .ym-root nav {
-    gap: 0;
+    gap: 10px;
+    justify-content: space-between;
   }
-  .ym-root nav button {
-    padding: 9px 10px;
+  .ym-root nav button[aria-pressed] {
+    gap: 4px;
     font-size: 13px;
   }
-  .ym-root .ym-bar label:first-child {
+  .ym-root nav svg { display: none }
+  .ym-root .ym-query {
     flex-basis: 100%;
   }
 }
-.ym-root .ym-updates { position:relative; margin-left:auto; flex:none }
-.ym-updates button b { background:#ffffff40; border-radius:16px; padding:1px 9px }
-.ym-hover { display:none; position:absolute; right:0; top:100%; padding-top:7px; width:min(340px,85vw); z-index:15 }
+@container (max-width: 380px) {
+  .ym-root .ym-bulk svg, .ym-root nav button[aria-pressed='false'] b { display: none }
+  .ym-root .ym-head-actions button { gap: 4px; padding-inline: 8px }
+  .ym-root .ym-refresh { width: 74px }
+  .ym-root .ym-updates button { min-width: 92px }
+  .ym-root .ym-updates button b { margin-right: 0 }
+}
+@container (max-width: 315px) {
+  .ym-root .ym-head { flex-wrap: wrap }
+  .ym-root .ym-head-actions button { font-size: 12px; padding-inline: 5px }
+  .ym-root .ym-refresh { width: auto }
+  .ym-root nav b, .ym-root .ym-actions button:not(.ym-details) svg { display: none }
+}
+.ym-hover { display:none; position:absolute; right:0; top:100%; padding-top:7px; width:min(340px, 100cqi - 36px); z-index:15 }
 .ym-updates:hover .ym-hover, .ym-updates:has(:focus-visible) .ym-hover { display:block }
 .ym-hover section { background:var(--paper); border:1px solid var(--line); border-radius:15px; box-shadow:0 10px 30px #10224024; padding:16px; max-height:50vh; overflow:auto }
 .ym-root .ym-hover p { border-top:1px solid var(--line); padding-top:10px; font-size:12px }
@@ -659,6 +860,8 @@
 }
 @keyframes ym-spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) {
-  .ym-spinner { animation: none }
+  .ym-spinner, .ym-head-actions button[aria-busy='true'] svg { animation: none }
+  .ym-root .ym-head-actions button, .ym-root article .ym-actions button,
+  .ym-root nav button[aria-pressed], .ym-root article, .ym-root .ym-query { transition: none }
   .ym-root .ym-filter :is(button, svg, [role='listbox']) { transition: none }
 }

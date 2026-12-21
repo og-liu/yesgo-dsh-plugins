@@ -73,7 +73,7 @@ export function createStore(api, builtin, { storage, now = Date.now, request } =
   const bundled = catalog(builtin)
   let items = bundled
   let state = {
-    items: [],
+    items: bundled,
     rows: [],
     bundles: [],
     time: '',
