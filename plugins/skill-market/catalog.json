@@ -2,6 +2,52 @@
   "schema": 1,
   "items": [
     {
+      "name": "@yesgo-dsh/alliance-purchase",
+      "kind": "plugin",
+      "title": "联盟采购",
+      "category": "采购",
+      "description": "导入清单、比较盟友报价、分供应商结算和查询采购历史。",
+      "order": 100,
+      "version": "0.1.0",
+      "history": [
+        "0.1.0"
+      ],
+      "directory": "alliance-purchase",
+      "conflicts": [],
+      "sources": {
+        "0.1.0": {
+          "commit": "236fbc50a288be338aa19df17f1347cd640ceabe",
+          "files": {
+            "README.md": "6f1773cb94ae532889afad4c78c792e8f91cb966560d4d4d32a70c7f3c4834ee",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "build.mjs": "8421574c8e31e0c5552ec9688f36fbe2542512b1e6add6377282811cd20d569b",
+            "cordis.patch.yml": "db8bfd9435d96bd099a3cc4d6774b764047977f97c97e4a8d62025f52c1e8a01",
+            "host/demo.js": "232c22e0d170fe3bd8cccede8a71697baa8e0d12d4fdc5b1bfe062c824755002",
+            "host/service.js": "3b50944bc862084b4d52c66d5978dc9d002ba04d061154c63e18d414f4cdccf6",
+            "host/transfer.js": "28186d3cd11431d16a89c8bb7fa45624d0b405f5de0881e47f365b6e65337d8c",
+            "index.js": "fb73fefa24b33e9817c1d6beb816e0ca4d4dd21be0117408c601dff8a63c7165",
+            "locale/en.json": "21a838f656b7ef4a2d47520f79caab9d02e77176030b3ff1e53d8ce7655091b8",
+            "locale/zh.json": "ef10372eab4c36fa41c8a0d41868816f1a6aa27c9c9d501826f6beb22f70c76e",
+            "package-lock.json": "fa87d3b97c2a04d89af28de21a766fc993980ae8420993d2b6cd16c1fdc0d613",
+            "package.json": "59e773264b037dc8a5de35fd819185e09048a420b67f9455d4441b7b16441d02",
+            "shared/domain.js": "acf89ca3b61432e80271ad608e09f73ec488a3ea40a3b663b63c167cd94d3a77",
+            "shared/sheet.js": "79cb41b68e95b4f35bd4686d312dd91e96163b6bb44e18a40133848032ee3cd3",
+            "src/app.jsx": "2c44ecc557addc5a1e0147eb90fb7acf84bc7da3f29a16529d119a9e59813a36",
+            "src/files.js": "f65b44e7e04340bfb4d3f9cd54828f522b4ee8995f9979688e1925d37d40c20d",
+            "src/model.js": "0aabdf081ecec812f9733a300d39c0297fca50e923b9913b0032b392033be839",
+            "src/orders.jsx": "f374b5f15e22c3cb8169868649d3b35c103298706dc529459ce286c823790f01",
+            "src/quotes.jsx": "c925363a52e9841d401935b9a9ed42d507e1723453f0425eed3bb8cbd8a2d624",
+            "src/regions.json": "54d1f7cea4dcbba62eaa58dae2a1dc4f0e107a788c0b0db201a6a1ba642fa12e",
+            "src/style.css": "4810bac8580da507f63805afb36fb25935328dc4e1665fe0a29fc3c0c657a7c9",
+            "src/ui.jsx": "2ec2e20b2e1883c870eaf53dabcb04328edf8b3421076ea418fde6b9192401e7",
+            "test/orders.test.mjs": "13b5cf2446d3621559237cb64c10194ef1e1887f393bab30a122d1c2b9f3984d",
+            "test/quotes.test.mjs": "1a48d0090e72cbdc9f1545b1ed870f1b590f3827d96808eef5a53f0d6bebe31d"
+          }
+        }
+      },
+      "commit": "236fbc50a288be338aa19df17f1347cd640ceabe"
+    },
+    {
       "name": "@yesgo-dsh/brand",
       "kind": "plugin",
       "title": "品牌配置",
