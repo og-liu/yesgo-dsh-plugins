@@ -1,0 +1,3 @@
+- insert:
+    - id: yesgo-alliance-purchase
+      name: '@yesgo-dsh/alliance-purchase'

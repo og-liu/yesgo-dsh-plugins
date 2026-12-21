@@ -1,0 +1,62 @@
+{
+  "name": "@yesgo-dsh/alliance-purchase",
+  "version": "0.1.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "YesGo 联盟采购 · 导入清单、比较盟友报价、分供应商结算和查询采购单",
+  "yesgo": {
+    "title": "联盟采购",
+    "kind": "plugin",
+    "category": "采购",
+    "description": "导入清单、比较盟友报价、分供应商结算和查询采购历史。"
+  },
+  "type": "module",
+  "icon": "./assets/default-logo.png",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./dist/client.js",
+    "./icon": "./assets/default-logo.png",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "assets/default-logo.png",
+    "index.js",
+    "dist/client.js",
+    "cordis.patch.yml",
+    "locale",
+    "host",
+    "shared"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.3 <0.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/og-liu/yesgo-dsh-plugins.git",
+    "directory": "plugins/alliance-purchase"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4"
+  }
+}
