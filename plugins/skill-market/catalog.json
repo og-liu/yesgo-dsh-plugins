@@ -249,6 +249,55 @@
         }
       },
       "commit": "e5c36ef4b21cb66bdc8c71716c3e330799da45dd"
+    },
+    {
+      "name": "@yesgo-dsh/knowledge-doc",
+      "kind": "plugin",
+      "title": "知识文档",
+      "category": "企业知识",
+      "description": "整理企业制度、流程和话术，按岗位绑定文档，随时激活或暂停引用。",
+      "order": 100,
+      "version": "0.1.0",
+      "history": [
+        "0.1.0"
+      ],
+      "directory": "knowledge-doc",
+      "conflicts": [],
+      "sources": {
+        "0.1.0": {
+          "commit": "9850bf5745c1626946554c32fcf04dabcfe571fa",
+          "files": {
+            "README.md": "d95f9d72d73de9c85de197abe2fed9f7de6b1b64655d06a2fc78d9206e7c2c77",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "build.mjs": "1a08750c35170fadd14eb609df2f6b5f2f3492967215686aa93c76ca8408ad8f",
+            "cordis.patch.yml": "84c3b8af1cd7983d82b1236db88d3b75d60bfe5fbca764e5781ce7fc33ccc23b",
+            "host/author.js": "4663e2e5300ac6549e50d03fd1315307baca44690f54de2994571f3588f56928",
+            "host/bridge.js": "2876d7ec1c6f90c4568d6ba76cc8870a173a968363e587b357c06cf8b3bac587",
+            "host/dedup.js": "e75dcae29d013f3e510335939bc782600b67a77db35a2a4c50dc56ce49eb9336",
+            "host/features.js": "2d9b10c53b991cca49f29d71461f07c7343880406212506f06b8d6279e5b7da2",
+            "host/library.js": "45a7daab7603e8b2f40931c6184656af79bb0144bf3ce76eb25b93fd4eda0b82",
+            "index.js": "4fddee81ba774cd8b66ed7cee9952909cc4fa857808e8cc70957f5719a7e1015",
+            "locale/en.json": "d5f2380c0e5c4898622cca41881a1ad1bedda0a455fd088f47dfb5a1dd382dc2",
+            "locale/zh.json": "f1970323033a132a9f01322b72ea701103beca343641dfc7433f333e9f495b0f",
+            "package-lock.json": "98a15301d8a040d90cea1abd1316bc650b172a59528db0df5526f09cf1019824",
+            "package.json": "c2ef1ba2e532fab0a47a09175ad1a94e7892dcf0e7d195171035e51c87c6ab13",
+            "shared/document.js": "046cb9f9f084047bc83ad3e5bafb8854c450d30fb3c84fbeaa7ab10139f28b1e",
+            "src/api.js": "aefd26dd0d4ed7af16a7d86be32b7a555040c85e11751f57477b68fdc50deec0",
+            "src/app.jsx": "053d60e90c73af91c11572aeb640ca501f7083d04c41b99c88d5f4b0ca157e11",
+            "src/editor.jsx": "b9efdb8f2ca142099c5d22789d37a88dfb4bf474d757d06ddd2551739ec80273",
+            "src/files.js": "5cf80df9cf6730cdb30552f4646447f76d3e80ee542d3052247ec98a6aa196d6",
+            "src/legacy.js": "1ecac4902e44bc34f90e8ecff80fa5a3785fab6a49196ed29ce90cf8018f9dd5",
+            "src/page.jsx": "b9f81f5f48597913c869183e6931eabf51a0f5512929abb342bdb7027af4b7b7",
+            "src/style.css": "961c199c6f9b646b2d1e074494a645dd91fc5392471ad67db269db26b8555e1b",
+            "src/ui.jsx": "c845b5b8296ffda4ce9e26b005535a855cb67e6fb69f69dae468301b2e78f220",
+            "test/library.test.mjs": "dc1d00f6d8d6fb0ffb4c121d1e37657ad4c0f187c64a76fc4578f54165fc0747",
+            "test/probe.mjs": "8f723ac3be37831bdc8c0f96f4d24f8dbca3e25c84a53990b020c0f8912d7b56",
+            "test/verify-ui.mjs": "314712c27a12457cc1c991db9a9b781d16fa104343cf19db5f39fed3f2426637",
+            "test/verify-web.mjs": "0ad8cc24d693130a0a0a37a8bba5896e9114a86eea3ebf3e43135b2b78968d9f"
+          }
+        }
+      },
+      "commit": "9850bf5745c1626946554c32fcf04dabcfe571fa"
     }
   ]
 }
