@@ -1,6 +1,6 @@
 {
   "name": "@yesgo-dsh/skill-market",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publishConfig": { "access": "public" },
   "description": "YesGo 技能市场 · 查看数字员工和功能插件，管理开发副本与更新",
   "type": "module",

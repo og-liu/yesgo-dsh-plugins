@@ -1,3 +1,4 @@
+import { cardActions } from './card.js'
 import { id, local, change } from './market.js'
 import { createStore, interval } from './store.js'
 import { Import, Delivery } from './develop.jsx'
@@ -96,7 +97,6 @@ function Page({ ctx, session }) {
   const api = ctx.remote.pluginManager
   const [tab, setTab] = useState(pageState.tab)
   const [q, search] = useState(pageState.q)
-  const [category, filter] = useState(pageState.category)
   const [status, select] = useState(pageState.status)
   const [page, go] = useState(pageState.page)
   const [modal, open] = useState(null)
@@ -110,7 +110,6 @@ function Page({ ctx, session }) {
   const close = () => open(null)
   function reset() {
     search('')
-    filter('')
     select('')
     go(1)
   }
@@ -180,16 +179,15 @@ function Page({ ctx, session }) {
   }, [store])
   React.useLayoutEffect(() => {
     const el = body.current
-    Object.assign(pageState, { q, category, status, page, tab })
+    Object.assign(pageState, { q, status, page, tab })
     el.scrollTop = pageState.scroll
     return () => {
       pageState.scroll = el.scrollTop
     }
-  }, [pageState, q, category, status, page, tab])
+  }, [pageState, q, status, page, tab])
   useEffect(() => {
     if (!state.verified) return
     if (status && !rows.some((r) => r.status === status)) select('')
-    if (category && !rows.some((r) => r.category === category)) filter('')
   }, [state.rows, copies, state.verified])
   function navigate(value, update) {
     if (update !== go) go(1)
@@ -205,8 +203,7 @@ function Page({ ctx, session }) {
     title: b.name.slice('@yesgo-dsh/'.length),
     current: b.version,
     status: '本地链接',
-    category: '开发中',
-    description: '由 DSH 管理的本地副本，不参与正式更新。',
+    description: '本地链接的开发副本，不参与正式更新。',
     isLink: true,
   }))
   for (const copy of copies) {
@@ -218,7 +215,6 @@ function Page({ ctx, session }) {
         copy.name.slice('@yesgo-dsh/'.length),
       current: copy.version,
       copy,
-      category: '开发中',
       status: copy.fresh
         ? '新建模板'
         : copy.changes
@@ -240,22 +236,14 @@ function Page({ ctx, session }) {
   const rows = tab === 'mine' ? drafts : state.rows.filter((r) => r.kind === tab)
   const filtered = rows.filter(
     (r) =>
-      (!category || category === r.category) &&
       (!status || status === r.status) &&
-      [r.title, r.name, r.description, r.category].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+      [r.title, r.name, r.description].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
     current = Math.min(page, pages)
   const updates = state.rows.filter((r) => r.action === '更新' || r.lastUpdate)
   const details = (row) => open({ type: 'detail', row })
   const confirm = (row, action) => open({ type: 'confirm', row, action })
-  const official = (row) => {
-    close()
-    const navigation = ctx.get('pluginNavigation')
-    if (!navigation) return report('当前连接没有 DSH 插件管理权限')
-    if (row?.current) navigation.openBundle(row.name)
-    else navigation.openList()
-  }
   async function execute(requests) {
     if (blocked || !store.read().verified || pageState.busy) return
     close()
@@ -301,28 +289,27 @@ function Page({ ctx, session }) {
           </button>
         </>
       )
-    if (row.isLink) return <button onClick={() => official(row)}>在 DSH 中查看</button>
+    if (row.isLink) return null
+    const { primary, canApply, canRemove, canEdit } = cardActions(row, blocked || !state.rows.includes(row))
     return (
       <>
-        {state.verified &&
-          state.rows.includes(row) &&
-          !row.withdrawn &&
-          row.sources &&
-          Object.keys(row.sources).length > 0 && (
-            <button onClick={() => open({ type: 'create', row })}>编辑</button>
-          )}
-        {row.action ? (
-          <button disabled={blocked} className="primary" onClick={() => confirm(row, row.action)}>
-            {row.action}
-          </button>
-        ) : (
-          <button onClick={() => official(row)}>DSH 管理</button>
-        )}
-        {detail && row.removable && (
-          <button disabled={blocked} onClick={() => confirm(row, '卸载')}>
-            卸载
-          </button>
-        )}
+        <button
+          disabled={!canApply}
+          className={canApply ? 'primary' : ''}
+          onClick={() => confirm(row, row.action)}
+        >
+          {primary}
+        </button>
+        <button disabled={!canRemove} onClick={() => confirm(row, '卸载')}>
+          卸载
+        </button>
+        <button
+          disabled={!canEdit}
+          title={!row.withdrawn && !row.sources ? '暂无可编辑的源码' : undefined}
+          onClick={() => open({ type: 'create', row })}
+        >
+          编辑
+        </button>
       </>
     )
   }
@@ -330,15 +317,7 @@ function Page({ ctx, session }) {
     modal?.type === 'detail' && !modal.row.copy && !modal.row.isLink
       ? (state.rows.find((x) => x.name === modal.row.name) ?? modal.row)
       : modal?.row
-  const noResults = q || category || status
-  const choose = (value, update, field, label) => (
-    <select aria-label={label} value={value} onChange={(e) => navigate(e.target.value, update)}>
-      <option value="">{label}</option>
-      {[...new Set(rows.map((r) => r[field]))].map((v) => (
-        <option key={v}>{v}</option>
-      ))}
-    </select>
-  )
+  const noResults = q || status
   return (
     <div className="ym-root">
       <style>{css}</style>
@@ -398,8 +377,12 @@ function Page({ ctx, session }) {
               placeholder={'搜索' + tabs[tab] + '名称、描述或包名'}
             />
           </label>
-          {tab !== 'mine' && choose(category, filter, 'category', '全部分类')}
-          {choose(status, select, 'status', '全部状态')}
+          <select aria-label="全部状态" value={status} onChange={(e) => navigate(e.target.value, select)}>
+            <option value="">全部状态</option>
+            {[...new Set(rows.map((r) => r.status))].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
           {tab === 'mine' && (
             <>
               <button disabled={!state.verified} className="primary" onClick={() => open({ type: 'create' })}>
@@ -438,24 +421,20 @@ function Page({ ctx, session }) {
           <div className="ym-grid">
             {filtered.slice((current - 1) * pageSize, current * pageSize).map((r) => (
               <article key={r.name + Boolean(r.copy)}>
-                <button className="ym-face" onClick={() => details(r)}>
-                  <span className={'ym-icon ' + tab}>
-                    <Icon name={r.name === '@yesgo-dsh/brand' ? 'brand' : tab} size={23} />
+                <button className="ym-face" onClick={() => details(r)} aria-label={'查看' + r.title + '详情'}>
+                  <span className="ym-icon">
+                    <Icon name={r.name === '@yesgo-dsh/brand' ? 'brand' : tab} size={22} />
                   </span>
-                  <span>
-                    <strong>{r.title}</strong>
-                    <small>
-                      {r.category} · v{r.current || r.version}
-                    </small>
+                  <span className="ym-name">
+                    <strong title={r.title}>{r.title}</strong>
+                    <small>v{r.current || r.version}</small>
                   </span>
+                  <span className="ym-state" data-status={r.status}>{r.status}</span>
                 </button>
                 <p>{r.description}</p>
-                <footer>
-                  <span className={'ym-tag ' + (r.action === '更新' ? 'update' : '')}>{r.status}</span>
-                  <button className="link" onClick={() => details(r)}>
-                    详情
-                  </button>
+                <footer className="ym-actions">
                   {buttons(r)}
+                  <button onClick={() => details(r)}>详情</button>
                 </footer>
               </article>
             ))}
@@ -480,10 +459,7 @@ function Page({ ctx, session }) {
               <p>新建插件，或从「功能插件」选择「编辑」。下载源码并在本机修改后，选择源码目录导出交付包。</p>
             ) : (
               <p>
-                {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '已批准的条目会显示在这里。'}
-                <button className="link" onClick={() => official()}>
-                  打开 DSH 插件页 <Icon name="arrow" />
-                </button>
+                {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '发布后的插件会显示在这里。'}
               </p>
             )}
           </div>
@@ -503,9 +479,6 @@ function Page({ ctx, session }) {
       <footer className="ym-foot">
         <span>{filtered.length} 项</span>
         {state.time && <span>上次读取 {state.time}</span>}
-        <button className="link" onClick={() => official()}>
-          DSH 插件管理 <Icon name="arrow" size={14} />
-        </button>
       </footer>
       {modal?.type === 'detail' && (
         <Modal title={row.title} close={close}>
@@ -516,7 +489,7 @@ function Page({ ctx, session }) {
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
           {row.status === '旧包冲突' && <p>先备份品牌配置，在 DSH 中卸载旧包后再安装。</p>}
-          <footer>{buttons(row, true)}</footer>
+          {!row.isLink && <footer>{buttons(row, true)}</footer>}
         </Modal>
       )}
       {modal?.type === 'create' && (
@@ -575,7 +548,6 @@ function apply(ctx) {
     pageState: {
       tab: 'plugin',
       q: '',
-      category: '',
       status: '',
       page: 1,
       scroll: 0,

@@ -10,7 +10,6 @@ const paths = {
   close: 'M6 6l12 12M6 18 18 6',
   plus: 'M12 4v16M4 12h16',
   brand: 'M12 3a9 9 0 0 0 0 18c4 0-1-6 4-6h1c7 0 4-12-5-12ZM7 11h.3M10 7.5h.3M15 8h.3M17.5 11h.3',
-  arrow: 'M5 12h14m-6-6 6 6-6 6',
   box: 'M3 7l9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10',
 }
 export function Icon({ name = 'market', size = 17 }) {
