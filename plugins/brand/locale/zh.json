@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "@yesgo-dsh/brand",
+    "title": "品牌配置",
     "description": "设置 YesGo 的侧栏品牌、首页 Hero 品牌行（Logo/名称/欢迎语）与字号。",
     "detail": "docs/DETAIL.md"
   }

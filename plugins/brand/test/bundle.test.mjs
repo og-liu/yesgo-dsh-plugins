@@ -6,14 +6,19 @@ import { runInNewContext } from 'node:vm'
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const pkg = JSON.parse(read('package.json'))
 
+test('DSH displays localized brand settings titles and the same icon for package and component', () => {
+  assert.equal(JSON.parse(read('locale/zh.json')).meta.title, '品牌配置')
+  assert.equal(JSON.parse(read('locale/en.json')).meta.title, 'YesGo Brand Settings')
+  assert.equal(pkg.icon, './assets/default-logo.png')
+  assert.equal(pkg.exports['./icon'], pkg.icon)
+  assert.ok(pkg.files.includes(pkg.icon.slice(2)))
+})
+
 test('Cordis and client module resolve the scoped package', () => {
   assert.equal(pkg.name, '@yesgo-dsh/brand')
   const patch = read(pkg.dsh.bundle.patch)
   assert.ok(patch.includes("name: '" + pkg.name + "'"))
   assert.match(patch, /id: ui-brand-official\s+disabled: true/)
-  for (const lang of ['zh', 'en']) {
-    assert.equal(JSON.parse(read('locale/' + lang + '.json')).meta.title, pkg.name)
-  }
   let module
   const requests = []
   runInNewContext(read(pkg.exports['./client']), {
