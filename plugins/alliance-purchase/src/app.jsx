@@ -33,7 +33,7 @@ function Config({ s, m }) {
         <p>
           {live
             ? '更换连接后将清空当前报价，重新读取平台购物车和采购历史。'
-            : '请填写正式调拨平台的地址和 Token。连接时将读取购物车和近期采购记录。'}
+            : '请填写调拨平台的地址和 Token。连接时将读取购物车和近期采购记录。'}
         </p>
         <label>
           调拨平台地址
@@ -154,9 +154,7 @@ export function Page({ m }) {
           <Icon size={22} />
         </div>
         <h2>联盟采购</h2>
-        <span className={'yp-mode' + (!live ? ' offline' : write ? ' live' : '')}>
-          {!live ? '正式环境 · 待配置' : write ? '正式环境 · 可写入' : '正式环境 · 只读'}
-        </span>
+        {live && <span className={'yp-mode' + (write ? ' live' : '')}>{write ? '可写入' : '只读'}</span>}
         <span className="grow" />
         <Button icon="settings" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
           接口配置
@@ -184,7 +182,7 @@ export function Page({ m }) {
       ) : (
         <section className="yp-pane">
           <Empty icon="settings" title="连接调拨平台">
-            <small>配置正式接口后，即可询价、查看购物车和采购历史。</small>
+            <small>填写接口地址和 Token 后，即可询价、查看购物车和采购历史。</small>
             <div className="yp-inline">
               <button className="primary" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
                 配置接口
