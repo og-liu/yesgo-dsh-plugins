@@ -16,7 +16,7 @@ const old = {
   removable: true,
 }
 const ok = (value) => ({ ok: true, value })
-const version = { version: '0.1.4', bundle: true }
+const version = { version: item.version, bundle: true }
 const api = (bundles = [old], v = version) => ({
   listBundles: async () => ok(bundles),
   listVersions: async () => ok({ status: 'listed', installed: old.version, versions: [v] }),
@@ -65,6 +65,18 @@ test('newer npm release alone does not authorize an update or downgrade', async 
   assert.equal(newer('0.1.9', '0.1.10'), false)
   assert.equal(classify({ ...item, version: '0.1.3' }, [{ ...old, version: '0.1.4' }]).action, null)
 })
+test('refreshing preview offers an update from brand 0.1.4 and recognizes the target after installation', async () => {
+  const installed = (v) => ({ ...old, version: v, source: item.name + '@' + v })
+  const previous = installed('0.1.4')
+  assert.equal(classify({ ...item, version: previous.version }, [previous]).status, '已安装')
+  assert.equal(item.sources[item.version].commit, item.commit)
+  const manager = api([previous])
+  manager.listVersions = async () => ok({ status: 'listed', installed: previous.version, versions: [version] })
+  const [row] = (await snapshot(manager, [item])).rows
+  assert.equal(row.status, '可更新')
+  assert.equal(row.action, '更新')
+  assert.equal(classify(item, [installed(item.version)]).status, '已安装')
+})
 test('withdrawn entry disappears unless installed, and cannot update', () => {
   const x = { ...item, withdrawn: true }
   assert.equal(classify(x, []), null)
@@ -99,7 +111,7 @@ test('only a compatible approved target permits update', async () => {
     { incompatible: {} },
     { bundle: false },
     { prerelease: true },
-    { version: '0.1.5' },
+    { version: '9.9.9' },
   ])
     assert.equal((await row({ ...version, ...x })).action, null)
 })

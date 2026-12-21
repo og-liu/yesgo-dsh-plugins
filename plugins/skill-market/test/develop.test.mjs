@@ -11,7 +11,7 @@ const cached = {}
 function manifest(version) {
   return JSON.stringify({ name: brand.name, version, dsh: { bundle: { patch: './cordis.patch.yml' } } })
 }
-for (const version of ['0.1.3', '0.1.4']) {
+for (const version of ['0.1.3', brand.version]) {
   const files = {}
   for (const [path, text] of Object.entries({
     'package.json': manifest(version),
@@ -20,7 +20,7 @@ for (const version of ['0.1.3', '0.1.4']) {
   })) {
     const data = Buffer.from(text)
     files[path] = await hash(data)
-    if (version === '0.1.4') cached[files[path]] = data.toString('base64')
+    if (version === brand.version) cached[files[path]] = data.toString('base64')
   }
   brand.sources[version].files = files
 }
