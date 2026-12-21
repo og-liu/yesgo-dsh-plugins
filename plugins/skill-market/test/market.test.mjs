@@ -65,9 +65,9 @@ test('newer npm release alone does not authorize an update or downgrade', async 
   assert.equal(newer('0.1.9', '0.1.10'), false)
   assert.equal(classify({ ...item, version: '0.1.3' }, [{ ...old, version: '0.1.4' }]).action, null)
 })
-test('refreshing preview offers an update from brand 0.1.4 and recognizes the target after installation', async () => {
+test('refreshing preview offers an update from brand 0.1.5 and recognizes the target after installation', async () => {
   const installed = (v) => ({ ...old, version: v, source: item.name + '@' + v })
-  const previous = installed('0.1.4')
+  const previous = installed('0.1.5')
   assert.equal(classify({ ...item, version: previous.version }, [previous]).status, '已安装')
   assert.equal(item.sources[item.version].commit, item.commit)
   const manager = api([previous])

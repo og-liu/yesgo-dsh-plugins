@@ -7,13 +7,14 @@
       "title": "品牌配置",
       "category": "界面定制",
       "description": "自定义侧栏与首页的 Logo、品牌名和欢迎语，调整字号并实时预览。",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "history": [
         "0.1.3",
         "0.1.4",
-        "0.1.5"
+        "0.1.5",
+        "0.1.6"
       ],
-      "commit": "f32937bd88a2f16e3031d65367754bd7c654c051",
+      "commit": "6e04088353721054bdbf7801c9d226911815d2d3",
       "directory": "brand",
       "conflicts": [
         "yesgo-dsh-brand"
@@ -66,6 +67,23 @@
             "locale/en.json": "bd9437aa3937615e819a763f3d224721361d3c506b1575ef9dee5f702a6e6e79",
             "locale/zh.json": "79f97f899b8b10ad6936e0c2d918f7c618722bb95b3853f335df8a8f758294cc",
             "package.json": "f26da57b91868872d4a127aeaa9838d1f2c66044f51853dcc067240b6213f97e",
+            "test/bundle.test.mjs": "132bde49459a5f20dae1d972a8950d8ee4d88cfb14cef524fa640d045561dc9d",
+            "test/host.test.mjs": "2891ee83fd0235c849e0910c8910ed81fe1e8f68613942e770fec52aab627e44"
+          }
+        },
+        "0.1.6": {
+          "commit": "6e04088353721054bdbf7801c9d226911815d2d3",
+          "files": {
+            "LICENSE": "042c55fa46f93fff86f863cf5701b645d68fa4bc489753409ac3eeb6c8207fcf",
+            "README.md": "c472dcabd9eac217e344eed1c967230d0d718e57f403e5aeb5874d7758d7a62d",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "client.js": "a8dee3eb7a71731cb4072358079200f279a9d48f854a4ed7e7b65d024c4e5fe4",
+            "cordis.patch.yml": "43d4b4695b6f03593d6c74fb2c3154b0391df4c5be79e661716e9763d3355ecd",
+            "docs/DETAIL.md": "efcbba3b517b9acfa587abfce5531421a2c0049411db4694bfbb883e828271bc",
+            "index.js": "aeb6b5e54e7ac501967e1f60c37b9777450f3e79a3be7437b92f6efffff1476e",
+            "locale/en.json": "bd9437aa3937615e819a763f3d224721361d3c506b1575ef9dee5f702a6e6e79",
+            "locale/zh.json": "79f97f899b8b10ad6936e0c2d918f7c618722bb95b3853f335df8a8f758294cc",
+            "package.json": "22937afa3ec84b04a0b5c64bb8667cac040540c13e97b4431dda89ce6346f2b2",
             "test/bundle.test.mjs": "132bde49459a5f20dae1d972a8950d8ee4d88cfb14cef524fa640d045561dc9d",
             "test/host.test.mjs": "2891ee83fd0235c849e0910c8910ed81fe1e8f68613942e770fec52aab627e44"
           }
