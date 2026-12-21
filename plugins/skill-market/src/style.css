@@ -168,10 +168,17 @@
   align-items: center;
   gap: 8px;
   flex: 1 1 200px;
+  border: 1px solid transparent;
   border-radius: 8px;
   background: var(--soft);
   color: var(--muted);
   padding: 0 10px;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.ym-root .ym-bar label:first-child:focus-within {
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+  background: var(--paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 12%, transparent);
 }
 .ym-root .ym-bar input[type='search'] {
   border: none;
@@ -180,6 +187,9 @@
   height: 34px;
   color: var(--ink);
   font-size: 13px;
+}
+.ym-root .ym-bar input[type='search']:focus-visible {
+  outline: none;
 }
 .ym-root .ym-bar select {
   min-width: 100px;

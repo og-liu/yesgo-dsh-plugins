@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'))
 const demo =
   process.argv.includes('--demo') ||
-  (process.argv.includes('--package') && ['0.1.0', '0.2.0', '0.2.1', '0.3.0'].includes(manifest.version))
+  (process.argv.includes('--package') && ['0.1.0', '0.2.0', '0.2.1', '0.3.0', '0.3.1'].includes(manifest.version))
 const data = JSON.parse(readFileSync(demo ? 'preview.json' : 'catalog.json', 'utf8'))
 catalog(data)
 if (data.remote && new URL(data.remote).protocol !== 'https:') throw Error('Remote catalog must use HTTPS')

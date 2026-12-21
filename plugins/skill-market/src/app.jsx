@@ -342,12 +342,7 @@ function Page({ ctx }) {
     return (
       <>
         {!row.withdrawn && row.sources?.[row.version] && (
-          <button onClick={() => open({ type: 'create', row })}>二次开发</button>
-        )}
-        {detail && row.removable && (
-          <button disabled={blocked} onClick={() => confirm(row, '卸载')}>
-            卸载
-          </button>
+          <button onClick={() => open({ type: 'create', row })}>编辑</button>
         )}
         {row.action ? (
           <button disabled={blocked} className="primary" onClick={() => confirm(row, row.action)}>
@@ -355,6 +350,11 @@ function Page({ ctx }) {
           </button>
         ) : (
           <button onClick={() => official(row)}>DSH 管理</button>
+        )}
+        {detail && row.removable && (
+          <button disabled={blocked} onClick={() => confirm(row, '卸载')}>
+            卸载
+          </button>
         )}
       </>
     )
@@ -377,12 +377,11 @@ function Page({ ctx }) {
           <Icon size={23} />
         </span>
         <div>
-          <h1>技能市场{__DEMO__ && <small>演示清单</small>}</h1>
+          <h1>技能市场</h1>
           <p>增强企业 AI 能力，从技能市场开始</p>
         </div>
         <div className="ym-updates">
           <button className="primary" onClick={() => refresh(true)} disabled={busy || state.loading}>
-            <Icon name="refresh" />
             技能更新
             {updates.length > 0 && <b>{updates.length}</b>}
           </button>
@@ -498,7 +497,7 @@ function Page({ ctx }) {
               <button onClick={reset}>清空筛选</button>
             ) : tab === 'mine' ? (
               <p>
-                新建插件，或从「功能插件」选择「二次开发」。下载源码并在本机修改后，选择源码目录导出交付包。
+                新建插件，或从「功能插件」选择「编辑」。下载源码并在本机修改后，选择源码目录导出交付包。
               </p>
             ) : (
               <p>
@@ -551,7 +550,7 @@ function Page({ ctx }) {
         </Modal>
       )}
       {modal?.type === 'create' && (
-        <Modal title={row ? '二次开发 · ' + row.title : '新建插件'} close={close}>
+        <Modal title={row ? '编辑 · ' + row.title : '新建插件'} close={close}>
           <Create row={row} items={state.items} bundles={state.bundles} onRead={edit} />
         </Modal>
       )}
@@ -579,7 +578,7 @@ function Page({ ctx }) {
             {modal.action === '卸载'
               ? '将从当前 DSH 配置中移除 v' + row.current
               : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
-            {__DEMO__ && '演示清单也会实际修改当前配置。'}
+            {__DEMO__ && '当前为体验版，确认操作会实际修改当前配置。'}
           </p>
           <footer>
             <button onClick={close}>取消</button>

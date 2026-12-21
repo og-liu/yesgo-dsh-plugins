@@ -30,4 +30,4 @@ npm pack --ignore-scripts --workspace=@yesgo-dsh/brand
 
 [查看官方 DSH 插件列表图标](plugins/skill-market/docs/plugins.png) · [查看「我的插件」开发副本](plugins/skill-market/docs/mine.png)
 
-在「功能插件」选「二次开发」，从指定版本创建独立副本。修改下载的源码后，在「我的插件」重新选择目录，核对变化并导出给负责人。关闭 DSH 前请下载保存。
+在「功能插件」选「编辑」，从指定版本创建独立副本。修改下载的源码后，在「我的插件」重新选择目录，核对变化并导出给负责人。关闭 DSH 前请下载保存。
