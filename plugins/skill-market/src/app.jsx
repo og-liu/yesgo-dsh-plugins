@@ -70,7 +70,7 @@ function Summary({ modal, close, execute, blocked }) {
       {updates.map((r) => (
         <div className="ym-version" key={r.name}>
           <span>{r.title}</span><small>{r.current} → {r.version}</small>
-          <button disabled={blocked} onClick={() => execute([{ row: r, action: '更新' }])}>单独更新</button>
+          <button disabled={blocked} onClick={() => execute([{ row: r, action: '更新' }])}>更新</button>
         </div>
       ))}
       {updates.length > 0 && (
@@ -84,7 +84,7 @@ function Summary({ modal, close, execute, blocked }) {
             className="primary"
             onClick={() => execute(updates.map(row => ({ row, action: '更新' })))}
           >
-            一键更新全部
+            全部更新
           </button>
         )}
       </footer>
@@ -391,7 +391,7 @@ function Page({ ctx }) {
                 {updates.map(r => <div key={r.name} className="ym-version">
                   <span>{r.title}</span><small>{r.current} → {r.version}</small>
                 </div>)}
-                <p>{state.error ? '上次检查结果，请重试' : '点击「技能更新」单独更新或一键更新全部'}</p>
+                <p>{state.error ? '上次检查结果，请重试' : '点击「技能更新」后选择「更新」或「全部更新」'}</p>
               </section>
             </div>
           )}
