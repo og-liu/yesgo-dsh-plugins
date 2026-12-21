@@ -406,3 +406,12 @@
     flex: 1;
   }
 }
+.ym-root .ym-updates { position:relative; margin-left:auto; flex:none }
+.ym-updates button b { background:#ffffff40; border-radius:16px; padding:1px 9px }
+.ym-hover { display:none; position:absolute; right:0; top:100%; padding-top:7px; width:min(340px,85vw); z-index:15 }
+.ym-updates:hover .ym-hover, .ym-updates:has(:focus-visible) .ym-hover { display:block }
+.ym-hover section { background:var(--paper); border:1px solid var(--line); border-radius:15px; box-shadow:0 10px 30px #10224024; padding:16px; max-height:50vh; overflow:auto }
+.ym-root .ym-hover p { border-top:1px solid var(--line); padding-top:10px; font-size:12px }
+.ym-root .ym-version { display:flex; align-items:center; gap:12px; padding:9px 0; flex-wrap:wrap }
+.ym-version span { flex:1; overflow-wrap:anywhere }
+.ym-version small { font-variant-numeric:tabular-nums }

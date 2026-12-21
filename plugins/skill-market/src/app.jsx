@@ -49,9 +49,9 @@ function Modal({ title, close, children }) {
 }
 function Summary({ modal, close, execute, blocked }) {
   const { updates, added, failed } = modal
-  const [selected, setSelected] = useState(updates.map((r) => r.name))
   return (
-    <Modal title="检查更新" close={close}>
+    <Modal title="技能更新" close={close}>
+      {!updates.length && !failed.length && !modal.blockedRows.length && <strong>全部技能都是最新版</strong>}
       <p>
         新增 {added.length} 项 · 可更新 {updates.length} 项 · 未能确认 {failed.length} 项
       </p>
@@ -69,16 +69,10 @@ function Summary({ modal, close, execute, blocked }) {
         </p>
       ))}
       {updates.map((r) => (
-        <label key={r.name}>
-          <input
-            type="checkbox"
-            checked={selected.includes(r.name)}
-            onChange={(e) =>
-              setSelected(e.target.checked ? [...selected, r.name] : selected.filter((n) => n !== r.name))
-            }
-          />{' '}
-          {r.title}　{r.current} → {r.version}
-        </label>
+        <div className="ym-version" key={r.name}>
+          <span>{r.title}</span><small>{r.current} → {r.version}</small>
+          <button disabled={blocked} onClick={() => execute([{ row: r, action: '更新' }])}>单独更新</button>
+        </div>
       ))}
       {updates.length > 0 && (
         <p>更新会替换当前 DSH 中的插件代码，可能需要重启。{__DEMO__ && '本次会实际修改当前配置。'}</p>
@@ -87,15 +81,11 @@ function Summary({ modal, close, execute, blocked }) {
         <button onClick={close}>关闭</button>
         {updates.length > 0 && (
           <button
-            disabled={blocked || !selected.length}
+            disabled={blocked}
             className="primary"
-            onClick={() =>
-              execute(
-                updates.filter((row) => selected.includes(row.name)).map((row) => ({ row, action: '更新' })),
-              )
-            }
+            onClick={() => execute(updates.map(row => ({ row, action: '更新' })))}
           >
-            {selected.length === updates.length ? '确认全部更新' : '更新已选（' + selected.length + '）'}
+            一键更新全部
           </button>
         )}
       </footer>
@@ -147,9 +137,9 @@ function Page({ ctx }) {
         : '已读取 ' + copy.name + '。仅保留在本次会话，原目录不会被修改。',
     )
   }
-  async function refresh(manual = false) {
-    if (!manual && (checking.current || remoteFailed.current)) return
-    checking.current = manual
+  async function refresh(manual = false, online = manual) {
+    if (!manual && (checking.current || (!online && remoteFailed.current))) return
+    checking.current = online
     const token = ++seq.current
     set((s) => ({ ...s, loading: true }))
     if (manual) {
@@ -159,7 +149,7 @@ function Page({ ctx }) {
     try {
       // A remote catalog may only be configured at build time by maintainers.
       const items =
-        builtin.remote && (manual || !__DEMO__)
+        builtin.remote && (online || !__DEMO__)
           ? await fetchCatalog(builtin.remote, currentCatalog)
           : currentCatalog
       if (token !== seq.current) return
@@ -191,7 +181,7 @@ function Page({ ctx }) {
       }
     } catch (err) {
       if (token !== seq.current) return
-      remoteFailed.current = manual
+      remoteFailed.current = online
       set((s) => ({
         ...s,
         loading: false,
@@ -217,8 +207,14 @@ function Page({ ctx }) {
     }
     const off = ctx.remote.$on('plugin-manager/changed', schedule)
     window.addEventListener('focus', schedule)
-    refresh()
+    const poll = () => {
+      if (!pageState.busy) refresh(false, true)
+    }
+    poll()
+    const interval = setInterval(poll, 30 * 60 * 1000)
     return () => {
+      clearInterval(interval)
+      checking.current = false
       if (pageState.onDone === finished) pageState.onDone = null
       ++seq.current
       clearTimeout(timer)
@@ -384,13 +380,24 @@ function Page({ ctx }) {
           <h1>技能市场{__DEMO__ && <small>演示清单</small>}</h1>
           <p>增强企业 AI 能力，从技能市场开始</p>
         </div>
-        {tab !== 'data' && (
+        <div className="ym-updates">
           <button className="primary" onClick={() => refresh(true)} disabled={busy || state.loading}>
             <Icon name="refresh" />
-            {state.loading ? '检查中…' : '检查更新'}
-            {!state.error && updates.length > 0 && <b>{updates.length}</b>}
+            技能更新
+            {updates.length > 0 && <b>{updates.length}</b>}
           </button>
-        )}
+          {updates.length > 0 && !modal && (
+            <div className="ym-hover">
+              <section>
+                <strong>有 {updates.length} 个插件可更新</strong>
+                {updates.map(r => <div key={r.name} className="ym-version">
+                  <span>{r.title}</span><small>{r.current} → {r.version}</small>
+                </div>)}
+                <p>{state.error ? '上次检查结果，请重试' : '点击「技能更新」单独更新或一键更新全部'}</p>
+              </section>
+            </div>
+          )}
+        </div>
       </header>
       <nav>
         {Object.entries(tabs).map(([key, label]) => (
