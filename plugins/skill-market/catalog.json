@@ -35,6 +35,39 @@
       "commit": "d6731b17f47df7e4c524124e3d465d2c7f43d6dc"
     },
     {
+      "name": "@yesgo-dsh/dev-rabbit",
+      "kind": "staff",
+      "title": "开发兔",
+      "category": "插件开发",
+      "description": "把口述经验、制度和现有材料整理成可执行的流程、操作手册与插件开发文档。",
+      "order": 12,
+      "version": "0.1.0",
+      "history": [
+        "0.1.0"
+      ],
+      "directory": "dev-rabbit",
+      "conflicts": [],
+      "sources": {
+        "0.1.0": {
+          "commit": "7d595dc1e879f836b9afd94d14ed94f4ccc1c53a",
+          "files": {
+            "README.md": "88d7e6742acafbca32a62ac7a064a26577b5f4ec15de8031e591e20c7e2c429c",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "cordis.patch.yml": "3564d7ec547864fe98261522afc60be7cedb76e389a9a318000a991fd4b4a6df",
+            "docs/DETAIL.md": "4b4bdb8ba2e9fd8b20cfaa0c282245414390562a0d0be205cdf471b71cda5cd1",
+            "locale/en.json": "80651bdec4c21078e05cbd589bf0850ab5cf204bdaf1c8f7c34fd74d4447a4ac",
+            "locale/zh.json": "423373651d1b06f339176ed005150d85b25f63dc8d99234cd57cc624d839c2e2",
+            "package.json": "192f2c7a1f54f6f0b841e98e228a5701228ca9562fcfbd40ae264e846cf18747",
+            "skills/dev-rabbit/SKILL.md": "71835c349a8a48500147700313a8c188142a10c2a87ddceee5bb56ae82952284",
+            "test/preset.test.mjs": "ba07d45295dad33cbc846d8645e7da45fa1d644158c9eea4cc8a1d290f4fa492",
+            "test/probe.mjs": "d0a18b89ae686381653e180badbe710e53730d3c0d24050d78560990e7cc2115",
+            "test/verify-web.mjs": "d913a3847e6a806c93407e18c8a9369f293f6517fe7d1d8a7a83b437ed24fe8a"
+          }
+        }
+      },
+      "commit": "7d595dc1e879f836b9afd94d14ed94f4ccc1c53a"
+    },
+    {
       "name": "@yesgo-dsh/alliance-purchase",
       "kind": "plugin",
       "title": "联盟采购",
