@@ -30,6 +30,15 @@ test('package identity and separation of demo data', () => {
   catalog(read('../catalog.json'))
   assert.deepEqual(catalog({ schema: 1, items: [] }), [])
 })
+test('bundle and component declare the same packaged icon even with stale exports', () => {
+  const pkg = read('../package.json')
+  assert.equal(pkg.icon, './assets/default-logo.png')
+  assert.equal(pkg.exports['./icon'], pkg.icon)
+  assert.ok(pkg.files.includes(pkg.icon.slice(2)))
+  const png = readFileSync(new URL('../' + pkg.icon, import.meta.url))
+  assert.ok(png.length <= 256 * 1024)
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+})
 test('invalid, duplicate, foreign, self and non-exact targets fail closed', () => {
   for (const x of [
     { name: '@other/brand' },

@@ -9,7 +9,7 @@
 
 ## 开发与交付
 
-所有 `@yesgo-dsh/*` 插件在官方 DSH 插件管理器中使用同一图标。复制 `plugins/brand/assets/default-logo.png` 到新包同一路径，设置 `exports["./icon"]` 为 `./assets/default-logo.png`，将 `assets/default-logo.png` 加入 `files`。根目录测试检查入口、打包清单与图片字节。
+所有 `@yesgo-dsh/*` 插件在官方 DSH 插件管理器中使用同一图标。复制 `plugins/brand/assets/default-logo.png` 到新包同一路径，同时设置顶层 `icon` 和 `exports["./icon"]` 为 `./assets/default-logo.png`，将 `assets/default-logo.png` 加入 `files`。根目录测试检查入口、打包清单与图片字节。
 
 使用 Node.js 24 和 npm。当前品牌插件无需安装依赖。在仓库根目录运行以下命令。
 

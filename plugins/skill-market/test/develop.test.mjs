@@ -69,6 +69,7 @@ test('starter is private with the exact icon, clean package ID and install patch
   const copy = starter('sample', '样例', logo)
   const pkg = JSON.parse(new TextDecoder().decode(copy.contents['package.json']))
   assert.equal(pkg.private, true)
+  assert.equal(pkg.icon, pkg.exports['./icon'])
   assert.equal(copy.contents[pkg.exports['./icon'].slice(2)], logo)
   assert.equal((await draft(toFiles(copy.contents))).name, '@yesgo-dsh/sample')
   for (const slug of ['../xx', 'hello/world', 'Upper', 'a\nb', '-'])

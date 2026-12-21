@@ -101,6 +101,7 @@ export function starter(slug, title, logo) {
     description: title.trim(),
     type: 'module',
     private: true,
+    icon: './assets/default-logo.png',
     exports: { '.': './index.js', './package.json': './package.json', './icon': './assets/default-logo.png' },
     files: ['index.js', 'assets/default-logo.png', 'cordis.patch.yml'],
     engines: { dsh: '>=0.3.0-rc.3 <0.4.0' },
