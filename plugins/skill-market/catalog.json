@@ -2,6 +2,39 @@
   "schema": 1,
   "items": [
     {
+      "name": "@yesgo-dsh/doc-expert",
+      "kind": "staff",
+      "title": "文档兔",
+      "category": "企业知识",
+      "description": "把口述经验、制度和现有材料整理成可执行的流程、操作手册与企业知识文档。",
+      "order": 9,
+      "version": "0.1.0",
+      "history": [
+        "0.1.0"
+      ],
+      "directory": "doc-expert",
+      "conflicts": [],
+      "sources": {
+        "0.1.0": {
+          "commit": "d6731b17f47df7e4c524124e3d465d2c7f43d6dc",
+          "files": {
+            "README.md": "e09629134a783e5f0853e54a93c26407dc8b4c75dd0f90b30b48fbbffd8a30c3",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "cordis.patch.yml": "6eefde02a3f96e7363faafe47bdebcead3965fcaac4ca55c8b7c903396551387",
+            "docs/DETAIL.md": "92d382547d40baf7a5657969dea87306fa0b04bcdb44c4fe6ae297c3c18d44a5",
+            "locale/en.json": "9de7f6439c2edb6b22d8367d507223c533b5a6d3c91c2fc4126fb75de97079a8",
+            "locale/zh.json": "db3032c8caded85057225669b696e843fcb5639904999fb61a8b05f38826d797",
+            "package.json": "3330a4c06ead066911134a698b6e981a2fdb44b2e21d2b99d54ed7f3add16f3c",
+            "skills/doc-expert/SKILL.md": "0ecf045f941654fc7e4982b5e535881167fff8ff129c23bf70abb3938fdf1608",
+            "test/package.test.mjs": "014e8fb70b0dfca72f9c733a07be94a8469a5d3aecb1b5cc4a7a8d17c8ec6eb4",
+            "test/probe.mjs": "182a25ca293cae5c0c7567c42fb578bcef02e390d85900510ae9b54f027b6776",
+            "test/verify-web.mjs": "fd837cb2bfa5959e4f6711a2d2130a1e5ebe12f179591c425086be0e3bc6ce45"
+          }
+        }
+      },
+      "commit": "d6731b17f47df7e4c524124e3d465d2c7f43d6dc"
+    },
+    {
       "name": "@yesgo-dsh/alliance-purchase",
       "kind": "plugin",
       "title": "联盟采购",
