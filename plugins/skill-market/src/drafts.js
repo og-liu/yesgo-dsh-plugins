@@ -72,7 +72,7 @@ export async function fromRelease(item, version, cached = {}, request = fetch) {
         redirect: 'error',
         signal: AbortSignal.timeout(12000),
       })
-      if (!res.ok) throw Error('源码下载失败，请重试或通过详情查看 GitHub 源码')
+      if (!res.ok) throw Error('源码下载失败，请检查网络后重试')
       limit(total + Number(res.headers.get('content-length')), 0)
       bytes = new Uint8Array(await res.arrayBuffer())
     }

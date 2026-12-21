@@ -12,7 +12,6 @@ const empty = {
   mine: '暂无开发副本',
   data: '暂无上架的数据底座',
 }
-const repo = 'https://github.com/og-liu/yesgo-dsh-plugins'
 const builtin = __CATALOG__
 let currentCatalog = catalog(builtin)
 const pageSize = 12
@@ -537,15 +536,6 @@ function Page({ ctx }) {
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
           {row.status === '旧包冲突' && <p>先备份品牌配置，在 DSH 中卸载旧包后再安装。</p>}
-          {row.commit && (
-            <a
-              href={repo + '/tree/' + row.commit + '/plugins/' + row.directory}
-              target="_blank"
-              rel="noreferrer"
-            >
-              查看 v{row.version} 源码 · {row.commit.slice(0, 7)} ↗
-            </a>
-          )}
           <footer>{buttons(row, true)}</footer>
         </Modal>
       )}
