@@ -123,10 +123,7 @@ export function Manual({ s, m }) {
         </button>
       }
     >
-      <p>
-        商品名、通用名至少填一项。数量留空按 1 计算。
-        {s.connection.mode === 'live' && '输入名称会向调拨平台查询候选。'}
-      </p>
+      <p>商品名、通用名至少填一项。数量留空按 1 计算。 输入名称会向调拨平台查询候选。</p>
       <div className="yp-manual">
         <div>
           {columns.map((c) => (
@@ -253,7 +250,6 @@ export function Quotes({ s, m }) {
   const picker = useRef(null)
   const [dropping, drop] = useState(false)
   const busy = !!s.busy,
-    demo = s.connection.mode === 'demo',
     write = s.connection.write
   const ready = s.rows.filter((r) => r.choice >= 0).length
   const missing = s.rows.filter((r) => !r.offers.length).length
@@ -282,7 +278,7 @@ export function Quotes({ s, m }) {
   const all = eligible.length > 0 && eligible.length === selected.length
   const reset = (change) => m.patch({ selection: [], quotePage: 1, ...change })
   const manual = () => m.open({ type: 'manual' })
-  const example = () => m.run('载入清单', () => m.query(s.info.example, '示例清单'))
+
   function upload(files) {
     if (!files?.length || busy) return
     if (files.length !== 1) {
@@ -302,24 +298,22 @@ export function Quotes({ s, m }) {
       const shortage = plan.some((x) => x.quantity < x.requested)
       const unknown = plan.some((x) => stock(x.offer) === null)
       const go = () => m.add(plan)
-      if (shortage || unknown || !demo) {
-        confirm(
-          m,
-          shortage ? '库存不足，请核对数量' : '确认加入购物车',
-          <>
-            {!demo && <p className="yp-warn">本操作会修改调拨平台的购物车。</p>}
-            {unknown && <p>部分商品未提供库存，请按实际返回结果核对。</p>}
-            {plan.map(({ offer, requested, quantity }) => (
-              <p key={offer.cloud_product_id}>
-                {offer.product_name} · {offer.norms} · {offer.supplier_name}　{stockText(offer)}　需求{' '}
-                {requested}，<b>加购 {quantity}</b>
-              </p>
-            ))}
-          </>,
-          go,
-          shortage ? '按库存加入购物车' : '确认加入',
-        )
-      } else m.run('加入购物车', go)
+      confirm(
+        m,
+        shortage ? '库存不足，请核对数量' : '确认加入购物车',
+        <>
+          <p className="yp-warn">本操作会修改调拨平台的购物车。</p>
+          {unknown && <p>部分商品未提供库存，请按实际返回结果核对。</p>}
+          {plan.map(({ offer, requested, quantity }) => (
+            <p key={offer.cloud_product_id}>
+              {offer.product_name} · {offer.norms} · {offer.supplier_name}　{stockText(offer)}　需求{' '}
+              {requested}，<b>加购 {quantity}</b>
+            </p>
+          ))}
+        </>,
+        go,
+        shortage ? '按库存加入购物车' : '确认加入',
+      )
     } catch (e) {
       m.fail(e)
     }
@@ -351,7 +345,7 @@ export function Quotes({ s, m }) {
           />
         </label>
         <span className="grow" />
-        <Button icon="download" onClick={() => download(s.info.example || [])}>
+        <Button icon="download" onClick={download}>
           下载模板
         </Button>
         <Button icon="edit" onClick={manual}>
@@ -434,11 +428,6 @@ export function Quotes({ s, m }) {
       {!s.rows.length ? (
         <Empty title="拖入采购清单，开始询价">
           <small>支持 XLSX、CSV，一次一份，最多 1000 行</small>
-          {demo && (
-            <button disabled={!s.info.example || busy} onClick={example}>
-              载入示例清单
-            </button>
-          )}
         </Empty>
       ) : !rows.length ? (
         <Empty icon="search" title="没有符合条件的商品">

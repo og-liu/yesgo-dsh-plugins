@@ -32,17 +32,14 @@ function Summary({ total }) {
   )
 }
 export function Cart({ s, m }) {
-  const { write, mode } = s.connection
-  const busy = !!s.busy,
-    demo = mode === 'demo'
+  const { write } = s.connection
+  const busy = !!s.busy
   function remove(items) {
     confirm(
       m,
       '从购物车删除',
       <>
-        <p>
-          将从{demo ? '模拟' : '调拨平台'}购物车移除以下 {items.length} 项商品。
-        </p>
+        <p>将从调拨平台购物车移除以下 {items.length} 项商品。</p>
         <Items items={items} />
       </>,
       () => m.remove(items.map((p) => p.cloud_product_id)),
@@ -53,15 +50,13 @@ export function Cart({ s, m }) {
   function change(p, v) {
     if (!validQty(v)) return m.fail('请输入 1 到 100000 的整数')
     const action = () => m.changeCart(p, v)
-    if (demo) m.run('更新数量', action)
-    else
-      confirm(
-        m,
-        '确认修改平台购物车',
-        p.product_name + ' · ' + p.norms + '，数量由 ' + p.quantity + ' 改为 ' + v,
-        action,
-        '确认修改',
-      )
+    confirm(
+      m,
+      '确认修改平台购物车',
+      p.product_name + ' · ' + p.norms + '，数量由 ' + p.quantity + ' 改为 ' + v,
+      action,
+      '确认修改',
+    )
   }
   return (
     <section className="yp-pane">
@@ -208,28 +203,23 @@ export function Checkout({ s, m }) {
   const { group: g, ids, address, payment, addresses, payments, message } = s.checkout
   const items = g.goods.filter((p) => ids.includes(Number(p.cloud_product_id)))
   const total = totals(items, g.shipping_plan)
-  const demo = s.connection.mode === 'demo',
-    write = s.connection.write
+  const write = s.connection.write
   const showAddress = (a) => m.open({ type: 'address', address: a })
   function submit() {
     if (!address || !payment) return m.fail('请选择收货地址和支付方式')
     confirm(
       m,
-      demo ? '确认创建模拟订单' : '确认向调拨平台提交订单',
+      '确认向调拨平台提交订单',
       <>
         <p>
           {g.supplier_name}　{items.length} 项　
           <Money value={total.total} />　{payment.pay_method_name}
         </p>
         <Address a={address} />
-        <p>
-          {demo
-            ? '仅生成本机模拟记录，不会向供应商发送订单。'
-            : '将提交真实采购订单，请核对商品、数量、金额及收货信息。'}
-        </p>
+        <p>将提交真实采购订单，请核对商品、数量、金额及收货信息。</p>
       </>,
       m.submit,
-      demo ? '创建模拟订单' : '提交真实订单',
+      '提交真实订单',
     )
   }
   return (
@@ -312,7 +302,7 @@ export function Checkout({ s, m }) {
           disabled={!write || !!s.busy || !!s.info.pending || !address || !payment}
           onClick={submit}
         >
-          {demo ? '提交模拟订单' : '提交订单'}
+          提交订单
         </button>
       </div>
     </section>
@@ -344,11 +334,7 @@ export function History({ s, m }) {
       m,
       '确认删除 ' + list.length + ' 笔采购记录',
       <>
-        <p>
-          {s.connection.mode === 'demo'
-            ? '将删除以下本机模拟记录。'
-            : '将向平台逐笔发送删除请求，无法在这里恢复。删除不代表订单已取消。'}
-        </p>
+        <p>将向平台逐笔发送删除请求，无法在这里恢复。删除不代表订单已取消。</p>
         {list.map((sn) => (
           <p key={sn}>
             <b>{sn}</b>　{rows.find((o) => o.order_sn === sn)?.supplier_name}

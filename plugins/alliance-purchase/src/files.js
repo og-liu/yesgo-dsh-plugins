@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { columns, csv, keys, toLines } from '../shared/sheet.js'
+import { columns, csv, toLines } from '../shared/sheet.js'
 import { check, PurchaseError } from '../shared/domain.js'
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -15,8 +15,8 @@ const link = (type, target) =>
       target +
       '"/></Relationships>',
   )
-export function workbook(examples) {
-  const rows = [columns, ...examples.slice(0, 3).map((item) => keys.map((k) => item[k]))]
+export function workbook() {
+  const rows = [columns]
   const data = rows
     .map(
       (row, i) =>
@@ -59,9 +59,9 @@ export function workbook(examples) {
     ),
   })
 }
-export function download(examples) {
+export function download() {
   const url = URL.createObjectURL(
-    new Blob([workbook(examples)], {
+    new Blob([workbook()], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
   )

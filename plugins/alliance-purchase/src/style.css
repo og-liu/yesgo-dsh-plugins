@@ -194,6 +194,10 @@
   display: inline-block;
   margin: 0 6px 2px 0;
 }
+.yp-mode.offline {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 9%, var(--paper));
+}
 .yp-mode.live {
   color: var(--red);
   background: color-mix(in srgb, var(--red) 9%, var(--paper));

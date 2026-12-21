@@ -1,5 +1,6 @@
 import {
   dates,
+  SessionError,
   snapshot,
   check,
   productKey,
@@ -10,7 +11,6 @@ import {
   fen,
 } from '../shared/domain.js'
 export const blankFilter = () => ({ period: '30', keyword: '', order_status: '', ...dates(30), page: 1 })
-export const demo = { mode: 'demo', session: 'demo', write: true, remove: true }
 export const cartKey = (group, item) => group.supplier_id + ':' + item.cloud_product_id
 export const picked = (group, keys) => group.goods.filter((x) => keys.includes(cartKey(group, x)))
 export const checked = (arr, id) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
@@ -28,11 +28,12 @@ export async function rpc(action, params) {
   } catch {
     throw Error('采购服务连接中断，请刷新核对结果，勿重复操作')
   }
+  if (data.expired) throw new SessionError(data.error)
   if (data.error) throw Error(data.error)
   if (!Object.hasOwn(data, 'result')) throw Error('采购服务返回异常，请刷新后核对')
   return data.result
 }
-function initial(connection) {
+function initial(connection = { mode: 'disconnected', session: null, write: false, remove: false }) {
   return {
     connection,
     tab: 'quote',
@@ -54,7 +55,6 @@ function initial(connection) {
     bulk: false,
     checkout: null,
     title: '',
-    loaded: false,
     products: [],
     sequence: 0,
   }
@@ -62,7 +62,7 @@ function initial(connection) {
 // The model lives for one DSH module. Navigating away does not refetch the
 // list or discard in-flight results. Account changes replace the entire model.
 export function createModel(request = rpc) {
-  let s = initial(demo),
+  let s = initial(),
     timer
   const listeners = new Set()
   function patch(change) {
@@ -76,12 +76,18 @@ export function createModel(request = rpc) {
     timer = setTimeout(() => patch({ notice: '' }), 3200)
     timer.unref?.()
   }
-  const call = (action, p = {}) =>
-    request(action, {
-      ...p,
-      session: s.connection.session,
-      confirmLive: s.connection.mode === 'live' && s.connection.write,
-    })
+  async function call(action, p = {}) {
+    const { session, write } = s.connection
+    try {
+      const result = await request(action, { ...p, session, confirmLive: write })
+      if (session !== s.connection.session) throw Error('连接已更换，请重新查询')
+      return result
+    } catch (e) {
+      if (action !== 'connect' && session === s.connection.session && e instanceof SessionError)
+        patch(initial())
+      throw e
+    }
+  }
   async function run(label, work) {
     if (s.busy) return
     patch({ busy: label, error: '', notice: '' })
@@ -139,21 +145,20 @@ export function createModel(request = rpc) {
     if (filter.page > 1 && history.list.length === 0) return orders({ ...filter, page: 1 })
     patch({ history, historyFilter: filter, orderPick: [] })
   }
-  async function load(connection) {
-    patch(initial(connection))
-    patch({ busy: '正在加载', loaded: true })
-    const info = await call('info')
-    patch({ info })
-    if (info.example?.length) await query(info.example, '示例清单')
-    await reloadCart(true)
+  async function connect(url, token) {
+    const { cart, pending, ...connection } = await call('connect', { url, token })
+    patch({ ...initial(connection), cart, info: { pending }, busy: s.busy })
     await orders()
   }
-  async function switchConnection(newConnection) {
-    if (s.connection.mode === 'live') await call('disconnect')
-    await load(newConnection)
+  async function disconnect() {
+    try {
+      await call('disconnect')
+    } finally {
+      patch(initial())
+    }
   }
   function go(tab) {
-    if (s.busy) return
+    if (s.busy || !s.connection.session) return
     patch({ tab, modal: null, checkout: null, error: '', notice: '', orderPick: [], bulk: false })
     if (tab === 'cart') run('读取购物车', () => reloadCart())
     if (tab === 'history') run('查询采购历史', () => orders())
@@ -240,6 +245,7 @@ export function createModel(request = rpc) {
     try {
       out = await call('submit', payload)
     } catch (e) {
+      if (!s.connection.session) throw e
       patch({ modal: null })
       try {
         patch({ info: await call('info') })
@@ -260,7 +266,7 @@ export function createModel(request = rpc) {
       historyFilter: blankFilter(),
     })
     if (out.pending) fail(out.warning || '返回的订单信息不完整，请核实平台记录')
-    else notify((s.connection.mode === 'demo' ? '模拟订单已创建' : '已收到建单回执') + ' · ' + out.orderId)
+    else notify('已收到建单回执 · ' + out.orderId)
     await orders()
     await reloadCart(true)
   }
@@ -294,8 +300,8 @@ export function createModel(request = rpc) {
     open,
     query,
     go,
-    load,
-    switchConnection,
+    connect,
+    disconnect,
     revise,
     add,
     reloadCart,

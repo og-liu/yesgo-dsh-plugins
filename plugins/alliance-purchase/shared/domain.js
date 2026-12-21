@@ -1,5 +1,6 @@
 /** All amounts used for comparison and addition are in fen. */
 export class PurchaseError extends Error {}
+export class SessionError extends PurchaseError {}
 export function check(value, message) {
   if (!value) throw new PurchaseError(message)
 }

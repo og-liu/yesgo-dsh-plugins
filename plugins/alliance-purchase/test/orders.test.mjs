@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { route } from '../index.js'
 import { createService } from '../host/service.js'
-import { startDemo, simulate } from '../host/demo.js'
+import { fixture, inputs, simulate } from './fixtures.mjs'
 import { addPlan, snapshot } from '../shared/domain.js'
-import { cartKey, createModel, demo, blankFilter } from '../src/model.js'
+import { cartKey, createModel, blankFilter } from '../src/model.js'
 
 const origin = 'https://example.invalid'
 function memory() {
@@ -19,14 +19,18 @@ function memory() {
 }
 function live(extra = {}) {
   const store = memory()
-  const state = startDemo()
+  const state = fixture()
   state.cart[1000] = 6
   const sent = []
   const transport = async (url, method, body) => {
-    const path = url.pathname.split('/').at(-1)
+    const path = url.pathname.split('/agent-transfer/')[1]
     sent.push({ method, path, body })
     if (method === 'POST' && path === 'purchase-orders' && extra.submit) return extra.submit(body)
-    const data = simulate(state, method, path, { params: Object.fromEntries(url.searchParams), body })
+    const params = Object.fromEntries(url.searchParams)
+    params['standard_names[]'] = url.searchParams.getAll('standard_names[]')
+    params['cloud_product_ids[]'] = url.searchParams.getAll('cloud_product_ids[]').map(Number)
+    if (params.page_size) params.page_size = Number(params.page_size)
+    const data = simulate(state, method, path, { params, body })
     return { status: 200, json: { code: 0, data } }
   }
   const connect = async () => {
@@ -53,13 +57,16 @@ async function order(call) {
   }
 }
 
-test('主界面从模拟报价到分供应商结算、编辑地址、创建、查询、删除', async () => {
-  const store = memory()
-  const service = createService(store)
+test('正式接口从清单询价到分供应商结算、编辑地址、创建、查询、删除', async () => {
+  const { connect, state } = live({ deleteOrigin: origin })
+  state.cart = {}
+  const { service } = await connect()
   const m = createModel(service),
     s = m.get
-  await m.load(demo)
-  assert.equal(s().rows.length, 6)
+  await m.connect(origin, 'test')
+  assert.equal(s().rows.length, 0)
+  await m.query(inputs, '清单')
+  assert.equal(s().rows.length, inputs.length)
   await m.add(addPlan(s().rows))
   assert.equal(s().cart.length, 3)
   const g = s().cart[0]
@@ -71,43 +78,45 @@ test('主界面从模拟报价到分供应商结算、编辑地址、创建、�
   await m.checkout(s().cart[0])
   const id = s().checkout.requestId
   const { shipping_address_id, ...a } = s().checkout.address
-  await m.saveAddress({ ...a, name: '模拟乙' })
-  assert.equal(s().checkout.address.name, '模拟乙')
-  await m.saveAddress({ ...s().checkout.address, name: '模拟丙' })
-  m.reviseOrder({ payment: s().checkout.payments[1], message: '模拟' })
+  await m.saveAddress({ ...a, name: 'TEST_B' })
+  assert.equal(s().checkout.address.name, 'TEST_B')
+  await m.saveAddress({ ...s().checkout.address, name: 'TEST_C' })
+  m.reviseOrder({ payment: s().checkout.payments[1], message: 'test' })
   assert.notEqual(s().checkout.requestId, id)
   await m.submit()
   assert.equal(s().tab, 'history')
   const [o] = s().history.list
   assert.equal(o.order_total_fee, '97.60')
-  assert.equal(o.receiving_info.name, '模拟丙')
+  assert.equal(o.receiving_info.name, 'TEST_C')
   assert.equal(o.pay_method_name, '现金支付')
   assert.equal(s().cart.length, 2)
-  const restored = createService(store)
-  assert.equal((await restored('orders', { session: 'demo', keyword: o.order_sn })).total, 1)
+  const restored = await connect()
+  assert.equal((await restored.call('orders', { keyword: o.order_sn })).total, 1)
   await m.orders({ ...blankFilter(), order_status: '1' })
   assert.equal(s().history.total, 0)
   await m.orders(blankFilter())
   await m.removeOrders([o.order_sn])
   assert.equal(s().history.total, 0)
-  await m.call('reset')
-  assert.deepEqual(await m.call('cart'), [])
+  await assert.rejects(m.call('reset'), /无法识别/)
 })
-test('真实连接默认只读，断开后能力失效，切换清空模拟清单和历史', async () => {
+test('真实连接默认只读，断开后会话失效，清空清单和历史', async () => {
   const { connect, sent, store } = live({ writeOrigin: '' })
-  const { call, connection, service } = await connect()
+  const { service } = await connect()
   const m = createModel(service)
-  await m.load(demo)
-  await m.switchConnection(connection)
+  await m.connect(origin, 'dummy-secret')
+  const connection = m.get().connection
+  const call = (action) => service(action, { session: connection.session })
   assert.equal(m.get().rows.length, 0)
   assert.equal(m.get().cart.length, 1)
   assert.equal(connection.write, false)
-  for (const action of ['add', 'quantity', 'remove', 'address', 'submit', 'delete', 'reset', 'resolve'])
+  for (const action of ['add', 'quantity', 'remove', 'address', 'submit', 'delete', 'resolve'])
     await assert.rejects(call(action), /仅允许查询/)
   assert.ok(sent.every((r) => r.method === 'GET'))
   assert.equal(store.files.size, 0)
   assert.ok(!JSON.stringify(m.get()).includes('dummy-secret'))
-  await m.switchConnection(demo)
+  await m.query(inputs, '清单')
+  await m.disconnect()
+  assert.deepEqual(m.get(), createModel().get())
   await assert.rejects(call('cart'), /过期/)
 })
 test('真实写入需要确认，删除另行控制，禁止跨页删除', async () => {
@@ -115,13 +124,13 @@ test('真实写入需要确认，删除另行控制，禁止跨页删除', async
   const { call } = await connect()
   await assert.rejects(call('quantity', { id: 1000, quantity: 2, confirmLive: false }), /确认实际/)
   await assert.rejects(call('delete', { sns: ['P1'], filter: {} }), /未开启/)
-  const store = memory()
-  store.save('demo', {
-    ...startDemo(),
-    orders: Array.from({ length: 21 }, (_, i) => ({ order_sn: 'P' + i, created_at: blankFilter().end_time })),
-  })
-  const m = createModel(createService(store))
-  await m.load(demo)
+  const client = live({ deleteOrigin: origin })
+  client.state.orders = Array.from({ length: 21 }, (_, i) => ({
+    order_sn: 'P' + i,
+    created_at: blankFilter().end_time,
+  }))
+  const m = createModel((await client.connect()).service)
+  await m.connect(origin, 'test')
   m.patch({ orderPick: ['P1'] })
   await m.orders({ page: 2 })
   assert.deepEqual(m.get().orderPick, [])
@@ -162,7 +171,7 @@ test('同时提交相同请求与重启后重试只发送一次，不传客户�
     use_stock: 1,
     request_id: input.requestId,
   })
-  assert.doesNotMatch(JSON.stringify([...store.files]), /dummy-secret|模拟收货人/)
+  assert.doesNotMatch(JSON.stringify([...store.files]), /dummy-secret|TEST_RECIPIENT/)
 })
 test('缺货、回执不完整、超时均持久化待核实并阻止自动再提交', async () => {
   for (const data of [
@@ -195,7 +204,7 @@ test('缺货、回执不完整、超时均持久化待核实并阻止自动再�
 })
 test('RPC 只接受本机同源请求并隐藏非业务异常', async () => {
   async function rpc({ address = '127.0.0.1', site = 'same-origin', method = 'POST', action = 'info' } = {}) {
-    const req = Readable.from([Buffer.from(JSON.stringify({ action, params: { session: 'demo' } }))])
+    const req = Readable.from([Buffer.from(JSON.stringify({ action, params: { session: 'local-test' } }))])
     Object.assign(req, {
       socket: { remoteAddress: address },
       headers: { 'content-type': 'application/json', 'x-yesgo-purchase': '1', 'sec-fetch-site': site },
@@ -212,11 +221,11 @@ test('RPC 只接受本机同源请求并隐藏非业务异常', async () => {
     }
     await route(async (a) => {
       if (a !== 'info') throw Error('dummy-secret')
-      return { mode: 'demo' }
+      return { mode: 'live' }
     }).handler(req, res)
     return res
   }
-  assert.equal((await rpc()).body.result.mode, 'demo')
+  assert.equal((await rpc()).body.result.mode, 'live')
   assert.equal((await rpc({ address: '192.0.2.1' })).status, 403)
   assert.equal((await rpc({ site: 'cross-site' })).status, 403)
   assert.equal((await rpc({ method: 'GET' })).status, 405)

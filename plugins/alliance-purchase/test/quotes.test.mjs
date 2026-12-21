@@ -14,12 +14,11 @@ import {
 } from '../shared/domain.js'
 import { columns, csv, toLines } from '../shared/sheet.js'
 import { quote, endpoint, remote, cartGroups } from '../host/transfer.js'
-import { simulate, startDemo, example } from '../host/demo.js'
-import { createModel, demo } from '../src/model.js'
-import { createService } from '../host/service.js'
+import { simulate, fixture, inputs } from './fixtures.mjs'
+import { createModel } from '../src/model.js'
 
-const first = example[0]
-const offers = simulate(startDemo(), 'GET', 'alliance-goods', {
+const first = inputs[0]
+const offers = simulate(fixture(), 'GET', 'alliance-goods', {
   params: { 'standard_names[]': [first.standard_name] },
 }).list
 const p = offers[0]
@@ -65,8 +64,7 @@ test('模板别名、前导空行、带引号的逗号和默认采购数量', ()
   assert.throws(() => validateLines(Array(1001).fill(first)), /1000/)
 })
 test('同名不同规格分别分配 3 和 8，再导入 17 不复用旧数量', async () => {
-  const m = createModel(createService({ load: () => null, save: () => {} }))
-  await m.load(demo)
+  const m = createModel((_action, { lines }) => quote(async () => ({ list: offers }), lines))
   await m.query(
     [
       { ...first, quantity: 3 },
@@ -85,7 +83,7 @@ test('同名不同规格分别分配 3 和 8，再导入 17 不复用旧数量',
   assert.equal(m.get().rows[0].quantity, 17)
 })
 test('同名多规格、模糊匹配、无匹配不能自动选中或批量加入', () => {
-  for (const standard_name of [first.standard_name, '感冒', '不存在']) {
+  for (const standard_name of [first.standard_name, 'Item', '不存在']) {
     const row = planRow(validateLines([{ standard_name }])[0], offers, 0)
     assert.equal(row.choice, -1)
     assert.throws(() => addPlan([row]), /确认货源/)

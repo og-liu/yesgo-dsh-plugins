@@ -3,6 +3,7 @@ import {
   check,
   clean,
   PurchaseError,
+  SessionError,
   validId,
   validQty,
   allowedPay,
@@ -11,7 +12,6 @@ import {
   statusLabels,
 } from '../shared/domain.js'
 import { remote, endpoint, quote, list, cartGroups, history, asAddress, asPay } from './transfer.js'
-import { simulate, startDemo, example } from './demo.js'
 
 const digest = (s) => createHash('sha256').update(s).digest('hex')
 const message = (x) => (x instanceof PurchaseError ? x.message : '采购服务暂不可用，请刷新后重试')
@@ -54,45 +54,28 @@ function filters(p) {
   check(!q.start_time || !q.end_time || q.start_time <= q.end_time, '起始日期不能晚于结束日期')
   return q
 }
-const actions = new Set(['add', 'quantity', 'remove', 'address', 'submit', 'delete', 'resolve', 'reset'])
+const actions = new Set(['add', 'quantity', 'remove', 'address', 'submit', 'delete', 'resolve'])
 export function createService({ load, save, transport, writeOrigin = '', deleteOrigin = '' }) {
-  let demo = load('demo') ?? startDemo()
   const sessions = new Map()
-  const demoSession = {
-    mode: 'demo',
-    write: true,
-    remove: true,
-    account: 'demo',
-    api: async (method, path, opt) => {
-      if (method === 'GET') return simulate(demo, method, path, opt)
-      const copy = structuredClone(demo)
-      const result = simulate(copy, method, path, opt)
-      save('demo', copy)
-      demo = copy
-      return result
-    },
-  }
   function getSession(id) {
-    if (id === 'demo') return demoSession
     const s = sessions.get(id)
-    check(s, '接口会话已过期，请重新配置')
+    if (!s) throw new SessionError('接口会话已过期，请重新配置')
     return s
   }
-  function connect({ url, token }) {
+  async function connect({ url, token, session: previous }) {
     const target = endpoint(url)
     const api = remote(url, token, transport)
+    const cart = cartGroups(await api('GET', 'cart'))
+    const account = digest(target.href + '\n' + token.trim())
+    const pending = load('order-' + account)?.pending ?? null
     const session = randomUUID()
     const write = !!writeOrigin && target.origin === writeOrigin
     const remove = write && target.origin === deleteOrigin
+    // Keep the previous connection intact if authentication or validation failed.
+    sessions.delete(previous)
     if (sessions.size >= 32) sessions.delete(sessions.keys().next().value)
-    sessions.set(session, {
-      api,
-      mode: 'live',
-      write,
-      remove,
-      account: digest(target.href + '\n' + token.trim()),
-    })
-    return { session, write, remove, mode: 'live', url: target.href }
+    sessions.set(session, { api, write, remove, account })
+    return { session, write, remove, mode: 'live', url: target.href, cart, pending }
   }
   async function execute(action, p) {
     if (action === 'connect') return connect(p)
@@ -111,26 +94,16 @@ export function createService({ load, save, transport, writeOrigin = '', deleteO
         .filter(allowedPay)
     if (actions.has(action)) {
       check(s.write, '当前连接仅允许查询，未开启实际写入')
-      check(s.mode === 'demo' || p.confirmLive === true, '请先确认实际操作')
+      check(p.confirmLive === true, '请先确认实际操作')
       if (action === 'delete') check(s.remove, '未开启真实采购单删除')
     }
     switch (action) {
       case 'info':
         return {
-          mode: s.mode,
+          mode: 'live',
           write: s.write,
           remove: s.remove,
           pending: load(journal)?.pending ?? null,
-          example: s.mode === 'demo' ? example : [],
-        }
-      case 'reset':
-        check(s.mode === 'demo', '仅可重置模拟数据')
-        {
-          const fresh = startDemo()
-          save('demo', fresh)
-          demo = fresh
-          save(journal, {})
-          return {}
         }
       case 'lookup': {
         const name = clean(p.name)
@@ -290,11 +263,19 @@ export function createService({ load, save, transport, writeOrigin = '', deleteO
         throw new PurchaseError('无法识别的操作')
     }
   }
+  async function dispatch(action, p) {
+    try {
+      return await execute(action, p)
+    } catch (e) {
+      if (action !== 'connect' && e instanceof SessionError) sessions.delete(p.session)
+      throw e
+    }
+  }
   // No overlapping writes, including from separate panels.
   let tail = Promise.resolve()
   return (action, p = {}) => {
-    if (!actions.has(action)) return execute(action, p)
-    const result = tail.then(() => execute(action, p))
+    if (!actions.has(action)) return dispatch(action, p)
+    const result = tail.then(() => dispatch(action, p))
     tail = result.catch(() => {})
     return result
   }

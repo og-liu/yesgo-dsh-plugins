@@ -1,16 +1,13 @@
 import { check, clean, dateString, fen, identity, statusLabels, totals } from '../shared/domain.js'
 
-const suppliers = ['青禾医药（模拟）', '南星医药（模拟）', '远川医药（模拟）']
+// Transport fixtures for tests only. Never imported by the packaged host or client.
+const suppliers = ['S1', 'S2', 'S3']
 const catalog = [
-  ['舒禾', '复方感冒颗粒', '10g × 9袋', '盒', '青禾示例制药厂', 1280, 6],
-  ['安乐宁', '布洛芬混悬液', '100ml', '瓶', '南星示例制药厂', 1650, 4],
-  ['果维', '维生素C咀嚼片', '60片', '瓶', '远川示例制药厂', 990, 12],
-  ['清润', '润喉片', '12片 × 2板', '盒', '青禾示例制药厂', 860, 8],
-  ['思源', '口服补液盐散', '5.125g × 6袋', '盒', '南星示例制药厂', 1470, 5],
-  ['康宁', '医用棉签', '100支', '袋', '远川示例医疗用品厂', 320, 20],
-  ['果维', '维生素C咀嚼片', '30片', '瓶', '青禾示例制药厂', 690, 8],
-  ['舒禾', '复方感冒颗粒', '10g × 6袋', '盒', '青禾示例制药厂', 920, 4],
-  ['安洁', '医用纱布块', '8cm × 10cm', '包', '南星示例医疗用品厂', 480, 10],
+  ['P0', 'Item A', '10g × 9袋', '盒', 'F1', 1280, 6],
+  ['P1', 'Item B', '100ml', '瓶', 'F2', 1650, 4],
+  ['P2', 'Item C', '60片', '瓶', 'F3', 990, 12],
+  ['P3', 'Item D', '12片', '盒', 'F1', 860, 8],
+  ['P0', 'Item A', '10g × 6袋', '盒', 'F1', 920, 4],
 ]
 const plans = [
   { min_purchase: '50', free_shipping_purchase: '100', allow_below_min_purchase: false, freight: '8' },
@@ -37,10 +34,10 @@ const goods = catalog.flatMap(([product_name, standard_name, norms, unit, factor
     }
   }),
 )
-export const example = catalog
-  .slice(0, 6)
+export const inputs = catalog
+  .slice(0, 4)
   .map((p, i) => ({ ...identity(goods.find((g) => g.cloud_product_id === 1000 + 10 * i)), quantity: p[6] }))
-export function startDemo() {
+export function fixture() {
   return {
     cart: {},
     orders: [],
@@ -48,8 +45,8 @@ export function startDemo() {
     addresses: [
       {
         shipping_address_id: 1,
-        collect_goods_company: '青禾示例药房',
-        name: '模拟收货人',
+        collect_goods_company: 'ORG',
+        name: 'TEST_RECIPIENT',
         mobile: '00000000000',
         province_id: 110000,
         city_id: 110100,
@@ -57,7 +54,7 @@ export function startDemo() {
         province: '北京市',
         city: '北京市',
         zone: '东城区',
-        address: '示例地址 1 号',
+        address: 'ADDR',
         is_default: true,
       },
     ],
@@ -101,7 +98,7 @@ export function simulate(state, method, path, { body: b, params: q = {} } = {}) 
     }
     const list = (method === 'PATCH' ? [b] : b.items).map(({ cloud_product_id: id, quantity }) => {
       const p = goods.find((g) => g.cloud_product_id === id)
-      check(p, '模拟货源不存在')
+      check(p, '测试货源不存在')
       const want = quantity + (method === 'PATCH' ? 0 : state.cart[id] || 0)
       state.cart[id] = Math.min(want, p.stock)
       return { cloud_product_id: id, quantity: state.cart[id], truncated: state.cart[id] < want }
@@ -141,7 +138,7 @@ export function simulate(state, method, path, { body: b, params: q = {} } = {}) 
     }
     if (method === 'DELETE') {
       const i = state.orders.findIndex((o) => o.order_sn === q.order_sn)
-      check(i >= 0, '模拟单不存在')
+      check(i >= 0, '测试单不存在')
       state.orders.splice(i, 1)
       return {}
     }
@@ -151,7 +148,7 @@ export function simulate(state, method, path, { body: b, params: q = {} } = {}) 
     const { sum, fee, total } = totals(lines, g.shipping_plan)
     const id = Date.now()
     state.orders.unshift({
-      order_sn: 'DEMO' + id,
+      order_sn: 'T' + id,
       created_at: dateString() + ' ' + new Date().toTimeString().slice(0, 8),
       supplier_name: g.supplier_name,
       order_status: 5,
@@ -171,5 +168,5 @@ export function simulate(state, method, path, { body: b, params: q = {} } = {}) 
       not_enough: [],
     })
   }
-  throw Error('Unknown demo request')
+  throw Error('Unexpected request')
 }

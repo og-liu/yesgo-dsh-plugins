@@ -1,34 +1,23 @@
-import { createModel, demo } from './model.js'
-import { Address, AddressForm, Button, ErrorNote, Icon, Items, Modal, confirm } from './ui.jsx'
+import { createModel } from './model.js'
+import { Address, AddressForm, Button, Empty, ErrorNote, Icon, Items, Modal, confirm } from './ui.jsx'
 import { Choose, Manual, Quotes } from './quotes.jsx'
 import { Cart, Checkout, History } from './orders.jsx'
+import { download } from './files.js'
 import css from './style.css'
 
 const id = '@yesgo-dsh/alliance-purchase'
-const { useEffect, useRef, useSyncExternalStore } = React
+const { useRef, useSyncExternalStore } = React
 function Config({ s, m }) {
   const url = useRef(),
     key = useRef()
   const live = s.connection.mode === 'live'
   function connect() {
     m.run('正在连接', async () => {
-      const next = await m.call('connect', { url: url.current.value, token: key.current.value })
+      const token = key.current.value
       key.current.value = ''
-      await m.switchConnection(next)
+      await m.connect(url.current.value, token)
     })
   }
-  const reset = () =>
-    confirm(
-      m,
-      '重置模拟数据',
-      '将清空本机的模拟购物车、订单和自填地址，重新载入示例清单。',
-      async () => {
-        await m.call('reset')
-        await m.load(demo)
-      },
-      '确认重置',
-      true,
-    )
   return (
     <Modal
       title="接口配置"
@@ -43,8 +32,8 @@ function Config({ s, m }) {
       <div className="yp-form">
         <p>
           {live
-            ? '当前已切换到调拨平台。切换连接会清空当前报价。'
-            : '当前使用本机模拟数据。切换后将读取平台购物车与近期采购记录。'}
+            ? '更换连接后将清空当前报价，重新读取平台购物车和采购历史。'
+            : '请填写正式调拨平台的地址和 Token。连接时将读取购物车和近期采购记录。'}
         </p>
         <label>
           调拨平台地址
@@ -64,13 +53,9 @@ function Config({ s, m }) {
           请只连接可信的 HTTPS
           服务。凭据将随旧版接口的查询参数发送到该地址。默认只读，写入权限由本机服务控制。
         </small>
-        {live ? (
-          <button disabled={!!s.busy} onClick={() => m.run('切换到模拟环境', () => m.switchConnection(demo))}>
-            断开并返回模拟环境
-          </button>
-        ) : (
-          <button onClick={reset} disabled={!!s.busy}>
-            重置模拟数据
+        {live && (
+          <button disabled={!!s.busy} onClick={() => m.run('正在断开', m.disconnect)}>
+            断开连接
           </button>
         )}
       </div>
@@ -153,9 +138,6 @@ function Pending({ s, m }) {
 }
 export function Page({ m }) {
   const s = useSyncExternalStore(m.subscribe, m.get)
-  useEffect(() => {
-    if (!m.get().loaded) m.run('正在加载', () => m.load(demo))
-  }, [m])
   const live = s.connection.mode === 'live',
     write = s.connection.write
   const tabs = [
@@ -172,8 +154,8 @@ export function Page({ m }) {
           <Icon size={22} />
         </div>
         <h2>联盟采购</h2>
-        <span className={'yp-mode' + (live && write ? ' live' : '')}>
-          {!live ? '模拟环境 · 不会真实下单' : write ? '真实采购 · 可写入' : '调拨平台 · 只读'}
+        <span className={'yp-mode' + (!live ? ' offline' : write ? ' live' : '')}>
+          {!live ? '正式环境 · 待配置' : write ? '正式环境 · 可写入' : '正式环境 · 只读'}
         </span>
         <span className="grow" />
         <Button icon="settings" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
@@ -185,7 +167,7 @@ export function Page({ m }) {
           <button
             key={k}
             aria-current={k === s.tab ? 'page' : undefined}
-            disabled={!!s.busy}
+            disabled={!live || !!s.busy}
             onClick={() => m.go(k)}
           >
             {label}
@@ -197,7 +179,23 @@ export function Page({ m }) {
       </nav>
       <Pending s={s} m={m} />
       {!s.modal && <ErrorNote s={s} m={m} />}
-      <View s={s} m={m} key={s.connection.session} />
+      {live ? (
+        <View s={s} m={m} key={s.connection.session} />
+      ) : (
+        <section className="yp-pane">
+          <Empty icon="settings" title="连接调拨平台">
+            <small>配置正式接口后，即可询价、查看购物车和采购历史。</small>
+            <div className="yp-inline">
+              <button className="primary" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
+                配置接口
+              </button>
+              <Button icon="download" onClick={download}>
+                下载空白模板
+              </Button>
+            </div>
+          </Empty>
+        </section>
+      )}
       {s.notice && (
         <div className="yp-toast" role="status">
           {s.notice}

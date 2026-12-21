@@ -4,6 +4,7 @@ import {
   clean,
   productFields,
   PurchaseError,
+  SessionError,
   markAmbiguous,
   planRow,
   validateLines,
@@ -86,7 +87,7 @@ export function remote(base, token, transport = send) {
       )
     }
     const { status, json } = out
-    check(status !== 401 && json?.code !== 40100, '鉴权失败，请重新配置 Token')
+    if (status === 401 || json?.code === 40100) throw new SessionError('鉴权失败，请重新配置 Token')
     check(status >= 200 && status < 300, '调拨接口 HTTP ' + Number(status) + '，请核实权限和接口版本')
     check(typeof json?.code === 'number', '接口返回格式异常，缺少状态码')
     check(json.code === 0, '调拨接口未接受请求（代码 ' + json.code + '），请刷新并核对')

@@ -323,7 +323,7 @@ export function AddressForm({ s, m }) {
           disabled={!!s.busy}
           onClick={() => m.run('保存地址', () => m.saveAddress(a))}
         >
-          {s.connection.mode === 'demo' ? '保存模拟地址' : '确认保存到平台'}
+          确认保存到平台
         </button>
       }
     >
@@ -339,7 +339,6 @@ export function AddressForm({ s, m }) {
           {select('zone_id', '区县', city?.children)}
         </div>
         {input('address', '详细地址')}
-        {s.connection.mode === 'demo' && <small>仅用于模拟，请填写虚构的收货信息。</small>}
       </div>
     </Modal>
   )

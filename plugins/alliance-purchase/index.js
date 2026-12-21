@@ -1,11 +1,33 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  lstatSync,
+  readdirSync,
+  unlinkSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { check, PurchaseError } from './shared/domain.js'
+import { check, PurchaseError, SessionError } from './shared/domain.js'
 import { createService } from './host/service.js'
 
 export const name = '@yesgo-dsh/alliance-purchase'
 export const inject = ['webServer']
+
+// Version 0.1.0 kept its local cart and its submission journal separately.
+// Real account journals and unrelated files must never be touched.
+export function cleanLegacyData(dir) {
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^(?:order-)?demo\.json(?:\.tmp-\d+)?$/.test(entry.name)) continue
+    try {
+      unlinkSync(join(dir, entry.name))
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e
+    }
+  }
+}
 
 export function storage(dir) {
   const path = (key) => join(dir, key + '.json')
@@ -63,7 +85,10 @@ export function route(service) {
         const result = await service(action, params)
         reply(200, { result })
       } catch (e) {
-        reply(400, { error: e instanceof PurchaseError ? e.message : '采购服务处理失败，请核对数据并刷新' })
+        reply(400, {
+          expired: e instanceof SessionError,
+          error: e instanceof PurchaseError ? e.message : '采购服务处理失败，请核对数据并刷新',
+        })
       }
     },
   }
@@ -71,6 +96,7 @@ export function route(service) {
 export function apply(ctx) {
   const server = ctx.webServer ?? ctx.get('webServer')
   const dir = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'yesgo-alliance-purchase')
+  cleanLegacyData(dir)
   const service = createService({
     ...storage(dir),
     writeOrigin: process.env.YESGO_PURCHASE_WRITE_ORIGIN,
