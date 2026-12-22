@@ -39,12 +39,13 @@
       "kind": "staff",
       "title": "开发兔",
       "category": "插件开发",
-      "description": "在对话中修改选中的插件副本，确认版本并整理改动说明。",
+      "description": "把你的想法做成新插件，或修改已有插件的副本。先聊方案，做好后导出交给负责人审核。",
       "order": 12,
-      "version": "0.1.1",
+      "version": "0.2.0",
       "history": [
         "0.1.0",
-        "0.1.1"
+        "0.1.1",
+        "0.2.0"
       ],
       "directory": "dev-rabbit",
       "conflicts": [],
@@ -80,9 +81,25 @@
             "test/probe.mjs": "69e568863ac6408f4a64f4a047c5d96d242a90ea66a1330d6688bf9cd7d203e6",
             "test/verify-web.mjs": "d913a3847e6a806c93407e18c8a9369f293f6517fe7d1d8a7a83b437ed24fe8a"
           }
+        },
+        "0.2.0": {
+          "commit": "6ce13e322baa5b442f3573fa03a584a748092b77",
+          "files": {
+            "README.md": "88fb39dccd2664ea9230b00f446f90c3e8287cee05a011aa8ed0a39001ef2784",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "cordis.patch.yml": "c31bbdaea7b085c05520a770107d99b574f2698de7cd906ad7ab9fffb370c0db",
+            "docs/DETAIL.md": "e90b04f5f87206e6ed1429409e4dd8ca63fe158b9bbcc86458447fdfc4ca7631",
+            "locale/en.json": "84fe417dd2a0f3cad0f2255a49abd81b91e12353b9e08fb4063df53712537122",
+            "locale/zh.json": "6996271883cc2c8e3e26fa1851e4ec924d21638bca428994d423471f9bdda920",
+            "package.json": "b1c1f86b5ec48afbe9fd94de2d1f870a1ea1bae58c84e157fe8a1ca39444ab19",
+            "skills/dev-rabbit/SKILL.md": "dfee7c95969358d900df1b0c44c32e3cb6d64332c42c87bf54902538679877f5",
+            "test/preset.test.mjs": "126095d516ff9da41ad20e5d811195fcdfc1f82cc6e790505dc4266f19325e26",
+            "test/probe.mjs": "6c088702020467da16dc1a42a67dcbebdf63b21d929bc755910996c8aa1df3e8",
+            "test/verify-web.mjs": "30ace2a1a77c754b6163b523fcdab39366491285f1ae8b676820601f669d23cb"
+          }
         }
       },
-      "commit": "dcf57deee2ad981a16ff3df0d10c29fe99b11fdf"
+      "commit": "6ce13e322baa5b442f3573fa03a584a748092b77"
     },
     {
       "name": "@yesgo-dsh/alliance-purchase",
