@@ -882,3 +882,29 @@
   .ym-root nav button[aria-pressed], .ym-root article, .ym-root .ym-query { transition: none }
   .ym-root .ym-filter :is(button, svg, [role='listbox']) { transition: none }
 }
+
+.ym-root dialog .ym-new {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.ym-root .ym-new textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+.ym-root .ym-new summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.ym-root .ym-new small {
+  color: var(--muted);
+  margin-left: 6px;
+  font-size: 12px;
+}
+.ym-root .ym-new .ym-new-note {
+  padding: 10px 12px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 12px;
+  border-radius: 9px;
+}

@@ -111,15 +111,41 @@ export async function fromRelease(item, cached = {}, request = fetch) {
     base: { name: item.name, version, commit: source.commit },
   }
 }
-export function starter(slug, title, logo) {
-  if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug) || !title.trim()) throw Error('请填写名称和有效的包名后缀')
-  const name = '@yesgo-dsh/' + slug,
-    version = '0.1.0'
+// The new plugin can be reviewed and loaded without a separate build step.
+function starterClient(name, title) {
+  return `window.__ModuleLoader__.load({
+  id: ${JSON.stringify(name)},
+  factory(require) {
+    const React = require('react')
+    const id = ${JSON.stringify(name)}
+    const title = ${JSON.stringify(title)}
+    function Page() {
+      return React.createElement('main', { style: { padding: 24 } },
+        React.createElement('h1', null, title),
+        React.createElement('p', null, '新插件的功能将在这里显示。'))
+    }
+    function apply(ctx) {
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, Page))
+      ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+        { name: 'sidebar.panellist', id, order: 100, label: () => title },
+        () => React.createElement('span', { 'aria-hidden': true }, '◇')))
+    }
+    return { inject: ['slots', 'layout', 'uiWorkspace'], apply }
+  },
+})
+`
+}
+
+export function starter(slug, title, logo, idea = '') {
+  title = title.trim()
+  if (!title || title.length > 60 || /[\x00-\x1f]/.test(title)) throw Error('请填写 1 至 60 个字的插件名称。')
+  if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug)) throw Error('插件标识请用小写字母、数字和短横线，不能以短横线开头。')
+  const name = '@yesgo-dsh/' + slug, version = '0.1.0'
   const pkg = {
     name,
     version,
-    description: title.trim(),
-    yesgo: { title: title.trim(), kind: 'plugin', category: '通用', order: 100 },
+    description: title,
+    yesgo: { title, kind: 'plugin', category: '通用', order: 100 },
     repository: {
       type: 'git',
       url: 'git+https://github.com/og-liu/yesgo-dsh-plugins.git',
@@ -128,26 +154,33 @@ export function starter(slug, title, logo) {
     type: 'module',
     private: true,
     icon: './assets/default-logo.png',
-    exports: { '.': './index.js', './package.json': './package.json', './icon': './assets/default-logo.png' },
-    files: ['index.js', 'assets/default-logo.png', 'cordis.patch.yml'],
-    engines: { dsh: '>=0.3.0-rc.3 <0.4.0' },
-    dsh: { bundle: { patch: './cordis.patch.yml' } },
+    exports: {
+      '.': './index.js', './client': './client.js', './package.json': './package.json',
+      './icon': './assets/default-logo.png', './locale/*.json': './locale/*.json',
+    },
+    files: ['index.js', 'client.js', 'assets/default-logo.png', 'cordis.patch.yml', 'locale', 'docs/DETAIL.md'],
+    engines: { dsh: '>=0.3.0-rc.4 <0.4.0' },
+    dsh: {
+      bundle: { patch: './cordis.patch.yml' },
+      client: {
+        platform: 'web', immediately: true,
+        inject: ['@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-sidebar', '@deepseek-ai/dsh-client-ui-workspace'],
+      },
+    },
   }
   const text = (s) => new TextEncoder().encode(s)
+  const heading = '# ' + title + '\n\n'
   return {
-    name,
-    version,
-    skipped: 0,
-    fresh: true,
-    title: title.trim(),
+    name, version, skipped: 0, fresh: true, title, idea: idea.trim(),
     contents: {
       'package.json': json(pkg),
       'assets/default-logo.png': logo,
-      'index.js': text('export function apply(ctx) {\n  // 在此实现插件逻辑\n}\n'),
+      'index.js': text(`export const name = ${JSON.stringify(name)}\nexport function apply(ctx) {}\n`),
+      'client.js': text(starterClient(name, title)),
       'cordis.patch.yml': text('- insert:\n    - id: yesgo-' + slug + "\n      name: '" + name + "'\n"),
-      'README.md': text(
-        '# ' + title.trim() + '\n\n在隔离的 DSH 配置中测试，修改保存后在「我的插件」点「导出」。\n',
-      ),
+      'locale/zh.json': json({ meta: { title, description: title, detail: 'docs/DETAIL.md' } }),
+      'docs/DETAIL.md': text(heading + '请在这里说明插件能做什么，以及如何使用。\n'),
+      'README.md': text(heading + '首版开发中。界面入口是 client.js，主机入口是 index.js。请在独立的 DSH 环境中验证后再发布。\n'),
     },
   }
 }

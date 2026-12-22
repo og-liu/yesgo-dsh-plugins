@@ -1,4 +1,4 @@
-import { cardActions, cardStatus, matchesStatus, statusOptions } from './card.js'
+import { cardActions, cardStatus, editLabel, openingPrompt, matchesStatus, statusOptions } from './card.js'
 import { editRestriction } from './drafts.js'
 import { id, local } from './market.js'
 import { bulkTargets, createOperations } from './operations.js'
@@ -21,12 +21,12 @@ const cardIcons = {
 const empty = {
   staff: '暂无上架的数字员工',
   plugin: '暂无上架的功能插件',
-  mine: '还没有插件副本',
+  mine: '还没有自己的插件',
   data: '暂无上架的数据底座',
 }
 const pageSize = 12
 const copyWarnings = {
-  changed: '这份副本有修改还没导出。需要保留的话，请先取消并导出。',
+  changed: '有修改还没导出。需要保留的话，请先取消并导出。',
   skipped: '文件夹里有不会打包的文件。请先备份需要保留的内容。',
   unknown: '无法确认修改是否已导出，请先备份需要保留的文件。',
   exported: '已生成过当前版本的压缩包，请确认已保存。',
@@ -223,12 +223,13 @@ function Page({ ctx, session }) {
     close()
   }
   function copyTitle(copy) {
+    if (copy.fresh && copy.title) return copy.title
     return state.items.find((item) => item.name === copy.name)?.title || copy.title || copy.name.slice('@yesgo-dsh/'.length)
   }
   function updateBeforeEdit(row) {
     open({ type: 'confirm', row, action: '更新', beforeEdit: true })
   }
-  async function edit(copy) {
+  async function edit(copy, start = false) {
     if (copy.base && !copy.changes) {
       const snapshot = store.read()
       const latest = snapshot.rows.find((item) => item.name === copy.name)
@@ -244,7 +245,8 @@ function Page({ ctx, session }) {
     if (!mounted.current) return
     setCopies((list) => [saved, ...list.filter((entry) => entry.id !== saved.id)])
     switchTo('mine')
-    const action = copy.fresh ? '已创建' : copy.base && !copy.changes ? '已复制到「我的插件」' : '已导入'
+    if (copy.fresh && start) return useCopy(saved, 'edit')
+    const action = copy.fresh ? '已保存草稿，点「开始开发」和开发兔聊聊' : copy.base && !copy.changes ? '已复制到「我的插件」' : '已导入'
     notify(saved.title + ' · ' + action)
   }
   async function useCopy(copy, action) {
@@ -263,7 +265,7 @@ function Page({ ctx, session }) {
         if (result.created) {
           const binding = ctx.sessions.binding(result.sessionId)
           if (binding) ctx.get('conversation')?.input.requestDraftInitialization(binding, {
-            prompt: `开发兔，你好！我想修改「${copyTitle(copy)}」的副本。请先看看这份副本，用简单的话介绍一下它现在能做什么，再举两个例子，说说可以改哪里、改完会是什么样。\n\n然后问问我想实现什么效果。等我确认修改方案后，请只改这份副本，不要动正在使用的插件。`,
+            prompt: openingPrompt(copy, copyTitle(copy)),
             whenDraftExists: 'keep',
           })
         }
@@ -277,13 +279,13 @@ function Page({ ctx, session }) {
         const result = await workspace('delete', { id: copy.id, state, revision, confirmation, removeSession })
         setCopies((list) => list.filter((entry) => entry.id !== copy.id))
         reloadCopies((n) => n + 1)
-        if (result.warning) notify('副本已移除，部分关联数据未清理，请刷新后查看。', 'warning')
-        else if (result.removedSession) notify(copyTitle(copy) + ' · 已删除副本和开发兔对话')
-        else notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 副本已移到' + trash))
+        if (result.warning) notify('已移除，部分关联数据未清理，请刷新后查看。', 'warning')
+        else if (result.removedSession) notify(copyTitle(copy) + ' · 已删除文件和开发兔对话')
+        else notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 已移到' + trash))
       } else if (action === 'export') {
         const skipped = await exportCopy(copy, state.items)
         if (skipped) notify('已生成压缩包，跳过了 ' + skipped + ' 个文件或文件夹。请检查后再交付。', 'warning')
-        else notify(copyTitle(copy) + ' · 已生成插件压缩包')
+        else notify(copyTitle(copy) + ' · 已生成 ZIP 压缩包，请交给负责人审核')
       } else if (action === 'path') {
         await navigator.clipboard.writeText(copy.path)
         notify('已复制文件夹路径')
@@ -292,6 +294,10 @@ function Page({ ctx, session }) {
       }
       close()
     } catch (error) {
+      if (copy.fresh && (action === 'edit' || action === 'replace')) {
+        open({ type: 'draft-saved', copy, error: error.message })
+        return
+      }
       notify(action === 'path' ? '复制失败，请在详情里手动复制路径。' : error.message, 'error')
       close()
     } finally {
@@ -369,12 +375,14 @@ function Page({ ctx, session }) {
   )
   // A locally linked developer preset is a staff member, never an editable source copy.
   const developer = justLocal.find(b => b.name === '@yesgo-dsh/dev-rabbit')
+  const developerIntro = '把你的想法做成新插件，或修改已有插件的副本。先聊方案，做好后导出交给负责人审核。'
+  const descriptionOf = row => developer && !row.copy && row.name === developer.name ? developerIntro : row.description
   const marketRows = [...state.rows]
   if (developer && !marketRows.some(row => row.name === developer.name)) {
     marketRows.push({
       name: developer.name, title: '开发兔', current: developer.version, kind: 'staff', isLink: true,
       status: developer.enabled ? '已安装' : '已停用',
-      description: '本地开发版。在「我的插件」中选一份副本，和开发兔一起修改。',
+      description: developerIntro,
     })
   }
   const links = justLocal.filter(b => b !== developer).map((b) => ({
@@ -392,10 +400,12 @@ function Page({ ctx, session }) {
       title: copyTitle(copy),
       current: copy.version,
       copy,
-      status: copy.fresh ? '新建模板' : copy.base ? '本机副本' : '已导入',
-      description: (newer ? '市场已有新版，当前副本保留原来的修改。' : '') +
-        '创建于 ' + new Date(copy.created).toLocaleString('zh-CN') +
-        '。' + (newer ? '' : copy.sessionId ? '继续上次的对话，改好后可导出。' : '告诉开发兔你想改什么。'),
+      status: copy.fresh ? '新插件' : copy.base ? '本机副本' : '已导入',
+      description: copy.fresh
+        ? copy.idea || (copy.sessionId ? '接着和开发兔完善第一版，做好后导出交给负责人审核。' : '点「开始开发」，告诉开发兔你想做什么。')
+        : (newer ? '市场已有新版，当前副本保留原来的修改。' : '') +
+          '创建于 ' + new Date(copy.created).toLocaleString('zh-CN') +
+          '。' + (newer ? '' : copy.sessionId ? '继续上次的对话，改好后可导出。' : '告诉开发兔你想改什么。'),
     }
   }).concat(links)
   const counts = (key) => (key === 'mine' ? drafts.length : marketRows.filter((r) => r.kind === key).length)
@@ -403,7 +413,7 @@ function Page({ ctx, session }) {
   const filtered = rows.filter(
     (r) =>
       matchesStatus(r, status) &&
-      [r.title, r.name, r.description].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+      [r.title, r.name, descriptionOf(r)].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
   )
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
     current = Math.min(page, pages)
@@ -428,7 +438,7 @@ function Page({ ctx, session }) {
           {detail && <button disabled={!!copyBusy} onClick={run('open')}>打开文件夹</button>}
           <button disabled={!!copyBusy} onClick={run('export')}>导出</button>
           <button className="primary" disabled={!!copyBusy} onClick={run('edit')}>
-            <Icon name="edit" size={14} />{row.copy.sessionId ? '继续编辑' : '开始编辑'}
+            <Icon name="edit" size={14} />{editLabel(row.copy)}
           </button>
         </>
       )
@@ -622,7 +632,7 @@ function Page({ ctx, session }) {
                   </span>
                   <span className="ym-state" data-status={cardStatus(r)}>{cardStatus(r)}</span>
                 </button>
-                <p>{r.description}</p>
+                <p>{descriptionOf(r)}</p>
                 <footer className="ym-actions">
                   <button className="ym-details" onClick={() => details(r)}>
                     详情<Icon name="right" size={14} />
@@ -649,7 +659,7 @@ function Page({ ctx, session }) {
             {noResults ? (
               <button onClick={() => navigate('', reset)}>清空筛选</button>
             ) : tab === 'mine' ? (
-              <p>可以新建插件，或在技能市场点「编辑」，把最新版复制到这里。</p>
+              <p>点「新建插件」和开发兔一起从零开始。想改已有插件，可以在它的卡片上点「编辑」。</p>
             ) : (
               <p>
                 {tab === 'data' ? '数据连接与配置由数据底座插件提供。' : '发布后的插件会显示在这里。'}
@@ -675,15 +685,19 @@ function Page({ ctx, session }) {
       </footer>
       {modal?.type === 'detail' && (
         <Modal title={row.title} close={close}>
-          <p>{row.description}</p>
+          <p>{descriptionOf(row)}</p>
           {row.copy ? (
             <>
-              <p>点「{row.copy.sessionId ? '继续编辑' : '开始编辑'}」进入开发兔对话，只修改这份副本。改好后点「导出」，把压缩包交给负责人审核。</p>
+              {row.copy.fresh ? (
+                <p>点「{editLabel(row.copy)}」和开发兔确认第一版怎么做。完成后点「导出」，把 ZIP 交给负责人审核。发布后刷新技能市场，在「功能插件」里安装。</p>
+              ) : (
+                <p>点「{editLabel(row.copy)}」进入开发兔对话，只修改这份副本。改好后点「导出」，把压缩包交给负责人审核。</p>
+              )}
               <code className="ym-path">{row.copy.path}</code>
             </>
           ) : <code>{row.name}</code>}
           <p>
-            {row.status}　{row.current && (row.copy ? '副本 v' : '本机 v') + row.current}　
+            {row.status}　{row.current && (row.copy?.fresh ? '草稿 v' : row.copy ? '副本 v' : '本机 v') + row.current}　
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
           {row.canEnable && <p>当前插件已停用，启用后即可使用，无需重新安装。</p>}
@@ -693,13 +707,23 @@ function Page({ ctx, session }) {
       )}
       {modal?.type === 'create' && (
         <Modal title={row ? '编辑「' + row.title + '」' : '新建插件'} close={close}>
-          <Create row={row} store={store} onRead={edit} onUpdate={updateBeforeEdit} />
+          <Create row={row} store={store} copies={copies} onRead={edit} onUpdate={updateBeforeEdit} />
+        </Modal>
+      )}
+      {modal?.type === 'draft-saved' && (
+        <Modal title={'「' + copyTitle(modal.copy) + '」草稿已保留'} close={close}>
+          <p>{modal.error}</p>
+          <p>无需重新创建。准备好后回到「我的插件」，点「{editLabel(modal.copy)}」。</p>
+          <footer>
+            <button onClick={close}>返回我的插件</button>
+            <button className="primary" onClick={() => { switchTo('staff'); search('开发兔') }}>查看开发兔</button>
+          </footer>
         </Modal>
       )}
       {modal?.type === 'recover' && (
         <Modal title={'为「' + copyTitle(modal.copy) + '」新建对话？'} close={close}>
           <p>{modal.reason}</p>
-          <p>副本和已有的修改都会保留。新对话不会带入之前的聊天记录，原来的对话也不能再修改这份副本。</p>
+          <p>已有的文件和修改都会保留。新对话不会带入之前的聊天记录，原来的对话将失去修改权限。</p>
           <footer>
             <button disabled={!!copyBusy} onClick={close}>取消</button>
             <button className="primary" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'replace')}>新建对话</button>
@@ -707,16 +731,16 @@ function Page({ ctx, session }) {
         </Modal>
       )}
       {modal?.type === 'delete' && (
-        <Modal title={'删除「' + copyTitle(modal.copy) + '」副本？'} close={close}>
+        <Modal title={'删除「' + copyTitle(modal.copy) + (modal.copy.fresh ? '」草稿？' : '」副本？')} close={close}>
           <p>v{modal.copy.version} · 创建于 {new Date(modal.copy.created).toLocaleString('zh-CN')}</p>
           <p className="ym-copy-intro">
             {modal.info.state === 'missing'
               ? '原来的文件夹已找不到，将从「我的插件」移除这条记录。'
-              : '这份副本和里面的文件会移到' + modal.info.trash + '。正在使用的插件和其他副本不受影响。'}
+              : '整个文件夹会移到' + modal.info.trash + '。正在使用的插件和其他副本不受影响。'}
             {modal.info.removeFolder ? '同时移除专属工作区。' : modal.copy.workspaceId ? '其他对话和共享工作区会保留。' : ''}
           </p>
           {modal.info.removeSession && (
-            <p className="ym-copy-warning"><Icon name="alert" size={16} />这份副本当前关联的开发兔对话将被永久删除，聊天记录无法恢复。</p>
+            <p className="ym-copy-warning"><Icon name="alert" size={16} />当前关联的开发兔对话将被永久删除，聊天记录无法恢复。</p>
           )}
           {modal.info.retained && <p className="ym-copy-intro">{modal.info.retained}</p>}
           {copyWarnings[modal.info.state] && (
@@ -725,7 +749,7 @@ function Page({ ctx, session }) {
           <footer>
             <button disabled={!!copyBusy} onClick={close}>取消</button>
             <button className="primary ym-delete" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'delete')}>
-              {copyBusy ? '正在删除…' : modal.info.removeSession ? '删除副本和对话' : '确认删除'}
+              {copyBusy ? '正在删除…' : modal.info.removeSession ? (modal.copy.fresh ? '删除草稿和对话' : '删除副本和对话') : '确认删除'}
             </button>
           </footer>
         </Modal>

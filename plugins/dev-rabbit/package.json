@@ -1,7 +1,7 @@
 {
   "name": "@yesgo-dsh/dev-rabbit",
-  "version": "0.1.1",
-  "description": "在对话中修改选中的插件副本，确认版本并整理改动说明。",
+  "version": "0.2.0",
+  "description": "把你的想法做成新插件，或修改已有插件的副本。先聊方案，做好后导出交给负责人审核。",
   "type": "module",
   "license": "MIT",
   "icon": "./assets/default-logo.png",

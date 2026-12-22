@@ -129,3 +129,29 @@ test('catalog refresh is read-only and cannot silently lose entries or rewrite s
   next.items[0].sources['0.1.3'].files['../a.js'] = '0'.repeat(64)
   await assert.rejects(fetchData(next), /无效/)
 })
+
+test('new plugin web entry registers a sidebar item and a page without running user input', () => {
+  const title = '客户 "助手" ${x} `'
+  const newPlugin = starter('followup', title, new Uint8Array(), '只在开场出现')
+  const read = path => new TextDecoder().decode(newPlugin.contents[path])
+  const pkg = JSON.parse(read('package.json'))
+  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.dsh.client.platform, 'web')
+  assert.equal(JSON.parse(read('locale/zh.json')).meta.title, title)
+  assert.ok(newPlugin.contents['docs/DETAIL.md'])
+  for (const path in newPlugin.contents) assert.doesNotMatch(read(path), /只在开场出现/)
+  const slots = {}
+  const loader = { load({ id, factory }) {
+    assert.equal(id, pkg.name)
+    const plugin = factory(() => ({ createElement: (tag, props, ...children) => ({ tag, children }) }))
+    plugin.apply({ slots: {
+      inject: (_, register) => register(),
+      register: (info, render) => { slots[info.name] = { ...info, render } },
+    } })
+  } }
+  new Function('window', read('client.js'))({ __ModuleLoader__: loader })
+  assert.equal(slots['sidebar.panellist'].id, pkg.name)
+  assert.equal(slots['sidebar.panellist'].label(), title)
+  assert.equal(slots.main.key, pkg.name)
+  assert.equal(slots.main.render().children[0].children[0], title)
+})

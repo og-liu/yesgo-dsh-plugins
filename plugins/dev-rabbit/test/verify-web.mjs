@@ -53,7 +53,7 @@ try {
   install(join(root, pack.filename))
   install('@yesgo-dsh/skill-market@link:' + fileURLToPath(new URL('../../skill-market/', import.meta.url)))
   await boot('create')
-  console.log('✓ Separate preset and manual, linked sessions, version choice and isolated edits')
+  console.log('✓ New plugin and existing copies, separate sessions, first version, version choice and export')
   await boot('resume')
   console.log('✓ Cold restart, same chat and retained changes')
   cli('plugin', '--profile', 'web', 'remove', name)

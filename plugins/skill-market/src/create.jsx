@@ -3,8 +3,9 @@ import { id } from './market.js'
 import { Icon } from './icons.jsx'
 const cache = __CACHE__
 
-export function Create({ row, store, onRead, onUpdate }) {
+export function Create({ row, store, copies, onRead, onUpdate }) {
   const [title, setTitle] = React.useState('')
+  const [idea, setIdea] = React.useState('')
   const [slug, setSlug] = React.useState('')
   const [error, report] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -15,7 +16,8 @@ export function Create({ row, store, onRead, onUpdate }) {
       active.current = false
     }
   }, [])
-  async function create() {
+  async function create(start = false) {
+    if (busy) return
     setBusy(true)
     report('')
     try {
@@ -31,60 +33,62 @@ export function Create({ row, store, onRead, onUpdate }) {
         copy = await fromRelease(latest, cache)
       } else {
         const { items, bundles } = store.read()
-        copy = starter(
-          slug,
-          title,
-          Uint8Array.from(atob(cache[__LOGO__]), (c) => c.charCodeAt(0)),
-        )
-        if (copy.name === id || [...items, ...bundles].some((x) => x.name === copy.name))
-          throw Error('同名插件已存在，请从插件详情创建副本或换一个名称')
+        const suffix = slug.trim() || 'plugin-' + crypto.getRandomValues(new Uint32Array(2)).join('-')
+        copy = starter(suffix, title, Uint8Array.from(atob(cache[__LOGO__]), (c) => c.charCodeAt(0)), idea)
+        if (copy.name === id || [...items, ...bundles, ...copies].some(x => x.name === copy.name))
+          throw Error('这个插件标识已经在用，请换一个或留空让系统自动生成。')
       }
-      if (active.current) await onRead(copy)
+      if (active.current) await onRead(copy, start)
     } catch (e) {
       if (active.current) report(row && (e instanceof TypeError || e.name === 'TimeoutError')
-        ? '复制没有完成，请检查网络后再试。'
+        ? '复制没有完成，请检查网络后重试。'
         : e.message)
     } finally {
       if (active.current) setBusy(false)
     }
   }
-  return (
+  if (row) return (
     <>
-      {row ? (
-        <p className="ym-copy-intro">
-          确认后，最新版会自动复制到「我的插件」，不会影响正在使用的插件。
-          点「开始编辑」，告诉开发兔你想改什么。改好后点「导出」，把压缩包交给负责人审核。
-        </p>
-      ) : (
-        <>
-          <label>
-            插件名称
-            <input
-              value={title}
-              maxLength={60}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如 客户助手"
-            />
-          </label>
-          <label>
-            包名后缀
-            <input
-              value={slug}
-              maxLength={48}
-              onChange={(e) => setSlug(e.target.value)}
-              placeholder="customer-helper"
-            />
-          </label>
-          <code>@yesgo-dsh/{slug || '…'}</code>
-          <p>生成带 YesGo 图标的基础插件模板，不会注册包名、安装或发布。</p>
-          <p>在「我的插件」点「开始编辑」，告诉开发兔你想做什么。</p>
-        </>
-      )}
+      <p className="ym-copy-intro">
+        确认后，最新版会自动复制到「我的插件」，不会影响正在使用的插件。
+        点「开始编辑」，告诉开发兔你想改什么。改好后点「导出」，把压缩包交给负责人审核。
+      </p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy} aria-busy={busy} onClick={create}>
-        {row && <Icon name="copy" size={16} />}
-        {row ? (busy ? '正在复制最新版…' : '复制到「我的插件」') : '生成模板'}
+      <button className="primary" disabled={busy} aria-busy={busy} onClick={() => create()}>
+        <Icon name="copy" size={16} />
+        {busy ? '正在复制最新版…' : '复制到「我的插件」'}
       </button>
     </>
+  )
+  return (
+    <form className="ym-new" onSubmit={event => { event.preventDefault(); create(true) }}>
+      <p>先给插件起个名字。开发兔会和你商量第一版做什么，等你确认后再动手。</p>
+      <label>
+        插件名称
+        <input required value={title} maxLength={60} onChange={e => setTitle(e.target.value)}
+          placeholder="例如 客户回访助手" />
+      </label>
+      <label>
+        想让它做什么？<small>选填</small>
+        <textarea value={idea} maxLength={300} rows={3} onChange={e => setIdea(e.target.value)}
+          placeholder="例如 每天列出需要回访的客户，点一下就能记下回访结果。" />
+      </label>
+      <details>
+        <summary>自定义插件标识<small>默认自动生成</small></summary>
+        <label>
+          <input aria-label="插件标识" value={slug} maxLength={48} spellCheck={false}
+            onChange={e => setSlug(e.target.value)} placeholder="例如 customer-followup" />
+          <small>只用小写字母、数字和短横线。暂不注册包名。</small>
+        </label>
+      </details>
+      <p className="ym-new-note">草稿保存在「我的插件」，初始版本为 v0.1.0。想法会填入对话框，发送前可以修改。请勿填写客户资料或密码。</p>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <button type="button" disabled={busy || !title.trim()} onClick={() => create()}>仅保存草稿</button>
+        <button type="submit" className="primary" disabled={busy || !title.trim()} aria-busy={busy}>
+          <Icon name="mine" size={16} />创建并开始开发
+        </button>
+      </footer>
+    </form>
   )
 }

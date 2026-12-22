@@ -112,3 +112,20 @@ test('only same-origin local JSON requests with the market header reach the work
   assert.equal(await request({}, undefined, 'inspect', 'owner'), 200)
   assert.equal(calls, 2)
 })
+
+test('a new draft stores the idea outside the ZIP and requires a private first version', async t => {
+  const { profile, run, input } = await setup(t)
+  const idea = '每天列出回访任务'
+  const draft = await run('create', { ...input, idea })
+  const records = await workspace(profile)('list')
+  assert.equal(records.find(r => r.id === draft.id).idea, idea)
+  const out = await run('export', draft)
+  assert.deepEqual({ ...out.files }, input.files)
+  assert.equal(out.skipped, 0)
+  await assert.rejects(run('create', { ...input, idea: 'x'.repeat(301) }), /300/)
+  const pkg = JSON.parse(Buffer.from(input.files['package.json'], 'base64'))
+  for (const invalid of [{ private: false }, { version: '0.2.0' }]) {
+    const files = { ...input.files, 'package.json': Buffer.from(JSON.stringify({ ...pkg, ...invalid })).toString('base64') }
+    await assert.rejects(run('create', { ...input, files }), /0.1.0/)
+  }
+})

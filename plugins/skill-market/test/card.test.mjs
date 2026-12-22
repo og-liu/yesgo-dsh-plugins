@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardActions, cardStatus, matchesStatus, statusOptions } from '../src/card.js'
+import { cardActions, cardStatus, editLabel, openingPrompt, matchesStatus, statusOptions } from '../src/card.js'
 
 const source = { version: '1.0.0', sources: { '1.0.0': {} } }
 const upgrade = { ...source, status: '可更新', current: '1.0.0', action: '更新', removable: true }
@@ -61,5 +61,18 @@ test('installation labels stay separate from activation and diagnostics', () => 
   assert.equal(cardActions(update, false).primary, '更新')
   assert.equal(cardStatus({ ...disabled, status: '检查失败' }), '已安装')
   assert.equal(cardStatus({ installed: false, status: '旧包冲突' }), '未安装')
-  assert.equal(cardStatus({ copy: {}, status: '新建模板' }), '新建模板')
+  assert.equal(cardStatus({ copy: {}, status: '新插件' }), '新插件')
+})
+
+test('new and existing plugins have separate entry points and opening drafts', () => {
+  const fresh = { fresh: true, idea: '列出今天要回访的客户' }
+  assert.equal(editLabel(fresh), '开始开发')
+  assert.equal(editLabel({ ...fresh, sessionId: 'a' }), '继续开发')
+  assert.equal(editLabel({}), '开始编辑')
+  assert.equal(editLabel({ sessionId: 'b' }), '继续编辑')
+  const prompt = openingPrompt(fresh, '回访助手')
+  assert.ok(prompt.includes(fresh.idea) && prompt.includes('回访助手') && prompt.includes('确认方案'))
+  assert.doesNotMatch(prompt, /修改「|升级版本/)
+  assert.match(openingPrompt({ fresh: true }, '回访助手'), /想帮谁/)
+  assert.match(openingPrompt({}, '品牌配置'), /修改「品牌配置」的副本/)
 })

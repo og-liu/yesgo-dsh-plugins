@@ -7,7 +7,7 @@ export function check(condition, message = '副本信息无效，请刷新后重
 
 export async function available(ctx) {
   check((await ctx?.agentPresets.list())?.some(row => row.id === preset && !row.broken),
-    '请先在 DSH 中安装并启用「开发兔」，再回来编辑。')
+    '请先在「数字员工」中安装并启用「开发兔」，按提示重启 DSH 后再回来。')
 }
 
 async function sessionIssue(ctx, id, cwd) {
@@ -41,7 +41,7 @@ export async function editSession(ctx, copy, cwd, replace) {
   check(sessionId && agentPreset === preset && !await sessionIssue(ctx, sessionId, cwd),
     '没有成功选中开发兔，请检查插件后重试。')
   // Give even a blank chat a recognizable title. Do not submit a prompt or replace a draft.
-  await ctx.sessionController.rename({ sessionId, title: '编辑「' + nameOf(copy) + '」' })
+  await ctx.sessionController.rename({ sessionId, title: (copy.fresh ? '开发「' : '编辑「') + nameOf(copy) + '」' })
   return { sessionId, workspaceId: folder.id }
 }
 
@@ -115,7 +115,7 @@ export function editorTools(ctx, access) {
     }
   }
   const tools = [
-    tool('plugin_copy', '核对当前会话绑定的插件副本、版本和可用文件。开始或继续编辑时先调用。'),
+    tool('plugin_copy', '核对当前会话绑定的插件、版本和可用文件。fresh 为 true 表示从零新建，沿用初始版本。开始或继续时先调用。'),
     tool('plugin_read', '读取副本内的文本文件，以字符 offset 分页。', { path: string, offset: { type: 'integer', minimum: 0 } }, ['path']),
     tool('plugin_version', '请用户为这份副本选择新版本并保存。仅在需要修改且 needsVersion 为真时调用。'),
     tool('plugin_edit', '将文件中的唯一一处 oldText 替换为 newText。新建文件时省略 oldText。请尽量只替换必要的片段，不能直接修改版本号。',

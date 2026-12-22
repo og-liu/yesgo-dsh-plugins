@@ -32,7 +32,7 @@ function encode(bytes) {
 
 export function saveCopy(copy, title) {
   const files = Object.fromEntries(Object.entries(copy.contents).map(([path, bytes]) => [path, encode(bytes)]))
-  return workspace('create', { name: copy.name, title, base: copy.base, fresh: copy.fresh, files })
+  return workspace('create', { name: copy.name, title, base: copy.base, fresh: copy.fresh, idea: copy.idea, files })
 }
 
 export async function exportCopy(copy, items) {
@@ -49,6 +49,7 @@ export async function exportCopy(copy, items) {
   const changes = original && original.commit === base.commit ? await fileChanges(contents, original) : undefined
   const meta = {
     name: copy.name, version: pkg.version, base: base?.version, commit: base?.commit,
+    ...(copy.fresh ? { kind: 'new', title: copy.title } : {}),
     changes, exportedAt: new Date().toISOString(),
   }
   const bundle = sourceFiles({ contents, base })

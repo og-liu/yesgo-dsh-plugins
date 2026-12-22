@@ -87,7 +87,7 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     check(record.id === id && record.name === '@yesgo-dsh/' + id.slice(0, -33))
     return { ...record, path: join(root, id) }
   }
-  async function create({ name, title, base, fresh, files }) {
+  async function create({ name, title, base, fresh, idea = '', files }) {
     check(typeof name === 'string' && /^@yesgo-dsh\/[a-z0-9][a-z0-9-]{0,63}$/.test(name))
     const id = name.split('/')[1] + '-' + randomUUID().replaceAll('-', '')
     const dir = join(root, id)
@@ -103,10 +103,14 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     }
     const pkg = manifest(contents.get('package.json'), name)
     check(!base || (base.name === name && typeof base.version === 'string' && /^[a-f0-9]{40}$/.test(base.commit)))
+    if (fresh) {
+      check(!base && pkg.private === true && pkg.version === '0.1.0', '新插件请从私有的 v0.1.0 草稿开始。')
+      check(typeof idea === 'string' && idea.length <= 300, '请把想法精简到 300 字以内。')
+    }
     const record = {
       id, name, title: String(title || '').slice(0, 100), version: pkg.version,
       base: base && { name, version: base.version, commit: base.commit },
-      fresh: !!fresh, created: Date.now(), initial: revision(files),
+      fresh: !!fresh, ...(fresh && idea.trim() ? { idea: idea.trim() } : {}), created: Date.now(), initial: revision(files),
     }
     const info = JSON.stringify(record)
     check(Buffer.byteLength(info) <= 3900)
@@ -190,8 +194,8 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     const base = copy.base?.version
     const needsVersion = !!base && pkg.version === base
     if (action === 'plugin_copy') {
-      return { title: copy.title || copy.name, name: copy.name, base, version: pkg.version,
-        needsVersion, files: Object.keys(files).sort() }
+      return { title: copy.title || copy.name, name: copy.name, ...(base ? { base } : {}), version: pkg.version,
+        fresh: !!copy.fresh, needsVersion, files: Object.keys(files).sort() }
     }
     const versioning = action === 'plugin_version'
     const path = versioning ? 'package.json' : input.path
@@ -366,7 +370,7 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
   }
   if (ctx) run.tools = editorTools(ctx, async (exec, action, input) => {
     const id = basename(exec.agent.session.header.cwd || '')
-    check(copyId.test(id), '请从技能市场的「我的插件」点「开始编辑」或「继续编辑」。')
+    check(copyId.test(id), '请从「技能市场 → 我的插件」进入。新插件点「开始开发」，已有副本点「开始编辑」，有对话时点「继续开发」或「继续编辑」。')
     // Models often issue several reads together. Serialize per copy, not across conversations.
     const perform = () => run(fromAgent, { id, exec, action, input })
     const result = (agentQueues.get(id) || Promise.resolve()).then(perform, perform)
