@@ -1,6 +1,6 @@
 {
   "name": "@yesgo-dsh/brand",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "YesGo 品牌插件：侧栏品牌、Hero 品牌行（Logo/品牌名/欢迎语）与完整品牌配置页。",
   "type": "module",
   "icon": "./assets/default-logo.png",

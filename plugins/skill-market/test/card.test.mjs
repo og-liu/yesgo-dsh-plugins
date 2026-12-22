@@ -24,7 +24,7 @@ test('market cards keep install, remove and edit capabilities independent', () =
     primary: '已安装', canApply: false, canRemove: true, canEdit: true,
   })
   assert.deepEqual(cardActions(upgrade, false), {
-    primary: '更新', canApply: true, canRemove: true, canEdit: true,
+    primary: '更新', canApply: true, canRemove: true, canEdit: false,
   })
 })
 test('unverified cards preserve labels without permitting mutations', () => {
@@ -36,10 +36,20 @@ test('unverified cards preserve labels without permitting mutations', () => {
   assert.equal(cardActions({ ...upgrade, sources: {} }, false).canEdit, false)
   assert.equal(cardActions({ ...upgrade, withdrawn: true, action: null }, false).canEdit, false)
 })
-test('edit needs the market version even if the installed version can be copied', () => {
-  const row = { ...upgrade, version: '1.1.0' }
-  assert.equal(cardActions(row, false).canEdit, false)
-  assert.equal(cardActions({ ...row, sources: { '1.1.0': {} } }, false).canEdit, true)
+test('editing an installed plugin requires the current release, even when both sources are available', () => {
+  const row = { ...upgrade, installed: true, current: '0.1.7', version: '0.1.8',
+    sources: { '0.1.7': {}, '0.1.8': {} } }
+  for (const kind of ['plugin', 'staff']) {
+    const actions = cardActions({ ...row, kind }, false)
+    assert.equal(actions.canEdit, false)
+    assert.equal(actions.canApply, true)
+  }
+  const failed = { ...row, action: null, status: '检查失败' }
+  assert.equal(cardActions(failed, false).canEdit, false)
+  assert.equal(cardActions({ ...failed, current: undefined }, false).canEdit, false)
+  const updated = { ...row, action: null, status: '已安装', current: '0.1.8' }
+  assert.equal(cardActions(updated, false).canEdit, true)
+  assert.equal(cardActions({ ...updated, sources: { '0.1.7': {} } }, false).canEdit, false)
 })
 test('installation labels stay separate from activation and diagnostics', () => {
   const disabled = { ...upgrade, action: null, installed: true, enabled: false, canEnable: true, status: '已安装' }

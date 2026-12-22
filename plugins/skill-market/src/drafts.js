@@ -54,6 +54,16 @@ function readPackage(contents) {
     throw Error('没有找到有效的插件。请选择解压后包含 package.json 的插件文件夹。')
   return pkg
 }
+// Uninstalled packages can be copied directly. An installed package must match
+// the catalog even when the registry check failed and there is no update action.
+export function editRestriction(row) {
+  if (row.action === '更新' || row.status === '可更新' || row.lastUpdate)
+    return '请先更新到 v' + row.version + '，再点「编辑」。'
+  if ((row.installed || row.current) && row.current !== row.version)
+    return '本机版本与市场最新版不一致，请刷新技能市场，确认更新后再编辑。'
+  return ''
+}
+
 // New copies always start at the current market version. Older manifests are
 // retained so previously downloaded work can still be imported and compared.
 export async function fromRelease(item, cached = {}, request = fetch) {
@@ -62,6 +72,8 @@ export async function fromRelease(item, cached = {}, request = fetch) {
   const source = item.sources?.[version]
   if (item.withdrawn || !source || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(item.directory))
     throw Error('最新版暂时无法复制，请稍后刷新技能市场再试。')
+  const restriction = editRestriction(item)
+  if (restriction) throw Error(restriction)
   const contents = Object.create(null)
   let total = 0
   for (const [path, digest] of Object.entries(source.files)) {

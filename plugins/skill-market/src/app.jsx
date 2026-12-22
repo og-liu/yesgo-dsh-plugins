@@ -1,4 +1,5 @@
 import { cardActions, cardStatus, matchesStatus, statusOptions } from './card.js'
+import { editRestriction } from './drafts.js'
 import { id, local } from './market.js'
 import { bulkTargets, createOperations } from './operations.js'
 import { createStore, interval } from './store.js'
@@ -224,11 +225,20 @@ function Page({ ctx, session }) {
   function copyTitle(copy) {
     return state.items.find((item) => item.name === copy.name)?.title || copy.title || copy.name.slice('@yesgo-dsh/'.length)
   }
+  function updateBeforeEdit(row) {
+    open({ type: 'confirm', row, action: '更新', beforeEdit: true })
+  }
   async function edit(copy) {
     if (copy.base && !copy.changes) {
-      const latest = store.read().items.find((item) => item.name === copy.name)
-      if (!latest || latest.withdrawn || latest.version !== copy.base.version)
+      const snapshot = store.read()
+      const latest = snapshot.rows.find((item) => item.name === copy.name)
+      if (!snapshot.verified || snapshot.refreshing || !latest || latest.withdrawn)
         throw Error('复制期间插件有变化，请刷新后重新点「编辑」。')
+      if (latest.action === '更新') return updateBeforeEdit(latest)
+      const restriction = editRestriction(latest)
+      if (restriction) throw Error(restriction)
+      if (latest.version !== copy.base.version || latest.commit !== copy.base.commit)
+        throw Error('复制期间发布了新版，请重新点「编辑」。')
     }
     const saved = await saveCopy(copy, copyTitle(copy))
     if (!mounted.current) return
@@ -253,20 +263,23 @@ function Page({ ctx, session }) {
         if (result.created) {
           const binding = ctx.sessions.binding(result.sessionId)
           if (binding) ctx.get('conversation')?.input.requestDraftInitialization(binding, {
-            prompt: '我想修改「' + copyTitle(copy) + '」的副本，',
+            prompt: `开发兔，你好！我想修改「${copyTitle(copy)}」的副本。请先看看这份副本，用简单的话介绍一下它现在能做什么，再举两个例子，说说可以改哪里、改完会是什么样。\n\n然后问问我想实现什么效果。等我确认修改方案后，请只改这份副本，不要动正在使用的插件。`,
             whenDraftExists: 'keep',
           })
         }
       } else if (action === 'inspect') {
         const info = await workspace('inspect', { id: copy.id })
+        if (!info.confirmation) throw Error('请重启 DSH 加载新版技能市场，再删除副本。')
         open({ type: 'delete', copy, info })
         return
       } else if (action === 'delete') {
-        const { state, revision, trash } = modal.info
-        await workspace('delete', { id: copy.id, state, revision })
+        const { state, revision, trash, confirmation, removeSession } = modal.info
+        const result = await workspace('delete', { id: copy.id, state, revision, confirmation, removeSession })
         setCopies((list) => list.filter((entry) => entry.id !== copy.id))
         reloadCopies((n) => n + 1)
-        notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 副本已移到' + trash))
+        if (result.warning) notify('副本已移除，部分关联数据未清理，请刷新后查看。', 'warning')
+        else if (result.removedSession) notify(copyTitle(copy) + ' · 已删除副本和开发兔对话')
+        else notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 副本已移到' + trash))
       } else if (action === 'export') {
         const skipped = await exportCopy(copy, state.items)
         if (skipped) notify('已生成压缩包，跳过了 ' + skipped + ' 个文件或文件夹。请检查后再交付。', 'warning')
@@ -424,12 +437,13 @@ function Page({ ctx, session }) {
     const pending = busy && notice.name === row.name ? notice.action : null
     const applying = pending && pending !== '卸载'
     const { primary, canApply, canRemove, canEdit } = cardActions(row, blocked || !state.rows.includes(row))
+    const needsUpdate = canApply && row.action === '更新'
     return (
       <>
         <button
-          disabled={!canEdit}
-          title={row.withdrawn || !row.sources?.[row.version] ? '最新版暂时无法复制，请稍后刷新再试' : undefined}
-          onClick={() => open({ type: 'create', row })}
+          disabled={!canEdit && !needsUpdate}
+          title={editRestriction(row) || (row.withdrawn || !row.sources?.[row.version] ? '最新版暂时无法复制，请稍后刷新再试' : undefined)}
+          onClick={() => needsUpdate ? updateBeforeEdit(row) : open({ type: 'create', row })}
         >
           {!detail && <Icon name="edit" size={14} />}
           编辑
@@ -679,7 +693,7 @@ function Page({ ctx, session }) {
       )}
       {modal?.type === 'create' && (
         <Modal title={row ? '编辑「' + row.title + '」' : '新建插件'} close={close}>
-          <Create row={row} store={store} onRead={edit} />
+          <Create row={row} store={store} onRead={edit} onUpdate={updateBeforeEdit} />
         </Modal>
       )}
       {modal?.type === 'recover' && (
@@ -697,30 +711,41 @@ function Page({ ctx, session }) {
           <p>v{modal.copy.version} · 创建于 {new Date(modal.copy.created).toLocaleString('zh-CN')}</p>
           <p className="ym-copy-intro">
             {modal.info.state === 'missing'
-              ? '原来的文件夹已找不到，只会从「我的插件」移除这条记录。'
+              ? '原来的文件夹已找不到，将从「我的插件」移除这条记录。'
               : '这份副本和里面的文件会移到' + modal.info.trash + '。正在使用的插件和其他副本不受影响。'}
+            {modal.info.removeFolder ? '同时移除专属工作区。' : modal.copy.workspaceId ? '其他对话和共享工作区会保留。' : ''}
           </p>
+          {modal.info.removeSession && (
+            <p className="ym-copy-warning"><Icon name="alert" size={16} />这份副本当前关联的开发兔对话将被永久删除，聊天记录无法恢复。</p>
+          )}
+          {modal.info.retained && <p className="ym-copy-intro">{modal.info.retained}</p>}
           {copyWarnings[modal.info.state] && (
             <p className="ym-copy-warning"><Icon name="alert" size={16} />{copyWarnings[modal.info.state]}</p>
           )}
           <footer>
             <button disabled={!!copyBusy} onClick={close}>取消</button>
             <button className="primary ym-delete" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'delete')}>
-              {copyBusy ? '正在删除…' : '确认删除'}
+              {copyBusy ? '正在删除…' : modal.info.removeSession ? '删除副本和对话' : '确认删除'}
             </button>
           </footer>
         </Modal>
       )}
       {modal?.type === 'confirm' && (
-        <Modal title={'确认' + modal.action + '「' + row.title + '」'} close={close}>
-          <code>{row.name}</code>
-          <p>
-            {modal.action === '卸载'
-              ? '将从当前 DSH 配置中移除 v' + row.current
-              : modal.action === '启用'
-                ? '将启用已安装的 v' + row.current + '，插件可以在本机运行代码。'
-                : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
-          </p>
+        <Modal title={modal.beforeEdit ? '编辑前请先更新「' + row.title + '」' : '确认' + modal.action + '「' + row.title + '」'} close={close}>
+          {modal.beforeEdit ? (
+            <p>本机是 v{row.current}，最新版是 v{row.version}。更新会替换本机的插件。更新完成后，再点「编辑」复制最新版。</p>
+          ) : (
+            <>
+              <code>{row.name}</code>
+              <p>
+                {modal.action === '卸载'
+                  ? '将从当前 DSH 配置中移除 v' + row.current
+                  : modal.action === '启用'
+                    ? '将启用已安装的 v' + row.current + '，插件可以在本机运行代码。'
+                    : '目标版本 v' + row.version + '，插件可以在本机运行代码。'}
+              </p>
+            </>
+          )}
           <footer>
             <button onClick={close}>取消</button>
             <button className="primary" disabled={blocked} onClick={() => execute([modal])}>

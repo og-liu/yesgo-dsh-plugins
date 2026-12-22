@@ -1,3 +1,5 @@
+import { editRestriction } from './drafts.js'
+
 // Availability and activation details belong in the dialog, not the installation filter.
 export function cardStatus(row) {
   if (row.copy || row.isLink) return row.status
@@ -23,6 +25,6 @@ export function cardActions(row, blocked) {
     primary,
     canApply: !blocked && (row.action === '安装' || row.action === '更新' || row.canEnable === true),
     canRemove: !blocked && row.removable === true,
-    canEdit: !blocked && !row.withdrawn && Boolean(row.sources?.[row.version]),
+    canEdit: !blocked && !row.withdrawn && Boolean(row.sources?.[row.version]) && !editRestriction(row),
   }
 }

@@ -54,7 +54,9 @@ test('deletion checks for edits again, targets only the selected copy and persis
   assert.equal((await run('inspect', { id })).state, 'changed')
   const { revision } = await run('export', { id })
   await run('exported', { id, revision })
-  const confirmed = await workspace(profile)('inspect', { id })
+  const stale = await workspace(profile)('inspect', { id })
+  await assert.rejects(run('delete', { id, ...stale }), /重新确认/)
+  const confirmed = await run('inspect', { id })
   assert.equal(confirmed.state, 'exported')
   await run('delete', { id, ...confirmed, path: other.path })
   assert.equal(await readFile(join(trash, 'index.js'), 'utf8'), 'new code')
@@ -67,7 +69,7 @@ test('failed trash, invalid paths and linked installations do not remove a copy'
   const { id, path } = copy
   const info = await run('inspect', { id })
   const broken = workspace(profile, undefined, async () => { throw Error('unavailable') })
-  await assert.rejects(broken('delete', { id, ...info }), /回收站/)
+  await assert.rejects(broken('delete', { id, ...await broken('inspect', copy) }), /回收站/)
   await assert.rejects(run('create', { ...input, files: { ...input.files, '../escape.js': '' } }))
   await assert.rejects(run('create', { ...input, name: '@yesgo-dsh/other' }))
   for (const action of ['open', 'delete', 'export', 'inspect'])
@@ -92,18 +94,21 @@ test('a directory replaced by a symlink cannot be exported or trashed', async (t
 test('only same-origin local JSON requests with the market header reach the workspace', async () => {
   let calls = 0
   const api = route(async () => ++calls)
-  async function request(headers, remoteAddress = '127.0.0.1') {
-    const req = Readable.from([Buffer.from('{"action":"list"}')])
+  async function request(headers, remoteAddress = '127.0.0.1', action = 'list', kind) {
+    const req = Readable.from([Buffer.from(JSON.stringify({ action }))])
     req.method = 'POST'
     req.socket = { remoteAddress }
     req.headers = { host: 'localhost', origin: 'http://localhost', 'content-type': 'application/json', 'x-yesgo-market': '1', ...headers }
     let status
-    await api.handler(req, { writeHead(code) { status = code }, end() {} })
+    await api.handler(req, { writeHead(code) { status = code }, end() {} }, { principal: { kind } })
     return status
   }
   assert.equal(await request({ origin: 'https://example.invalid' }), 403)
   assert.equal(await request({ 'x-yesgo-market': '' }), 403)
   assert.equal(await request({}, '192.0.2.1'), 403)
   assert.equal(await request({}), 200)
-  assert.equal(calls, 1)
+  assert.equal(await request({}, undefined, 'delete', 'guest'), 403)
+  assert.equal(await request({}, undefined, 'inspect'), 403)
+  assert.equal(await request({}, undefined, 'inspect', 'owner'), 200)
+  assert.equal(calls, 2)
 })

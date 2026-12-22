@@ -48,7 +48,7 @@ test('edit copies only the latest market version, using its pinned source and fi
   let count = 0
   const partial = { ...cached }
   delete partial[brand.sources[brand.version].files['package.json']]
-  const copy = await fromRelease({ ...brand, current: '0.1.3' }, partial, async (url, opts) => {
+  const copy = await fromRelease({ ...brand, current: brand.version }, partial, async (url, opts) => {
     assert.equal(opts.credentials, 'omit')
     assert.equal(
       url,
@@ -67,6 +67,13 @@ test('edit copies only the latest market version, using its pinned source and fi
     /校验失败/,
   )
   await assert.rejects(fromRelease({ ...brand, withdrawn: true }, cached), /无法复制/)
+})
+test('an update discovered on refresh blocks copying before any download or cache read', async () => {
+  const old = { ...brand, installed: true, current: '0.1.3' }
+  const request = async () => assert.fail('should not download')
+  await assert.rejects(fromRelease({ ...old, action: '更新' }, {}, request), /请先更新/)
+  await assert.rejects(fromRelease({ ...old, status: '检查失败' }, cached, request), /不一致/)
+  assert.equal((await fromRelease({ ...brand, installed: false }, cached, request)).version, brand.version)
 })
 test('no fallback to historical sources, but earlier downloaded work can still be imported', async () => {
   const previous = '0.1.3'

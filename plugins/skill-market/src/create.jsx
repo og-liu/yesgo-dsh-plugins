@@ -3,7 +3,7 @@ import { id } from './market.js'
 import { Icon } from './icons.jsx'
 const cache = __CACHE__
 
-export function Create({ row, store, onRead }) {
+export function Create({ row, store, onRead, onUpdate }) {
   const [title, setTitle] = React.useState('')
   const [slug, setSlug] = React.useState('')
   const [error, report] = React.useState('')
@@ -25,8 +25,9 @@ export function Create({ row, store, onRead }) {
         const refreshed = await store.refresh('manual')
         if (!active.current) return
         if (!refreshed) throw Error('暂时查不到最新版，请检查网络后重试。')
-        const latest = store.read().items.find((item) => item.name === row.name)
+        const latest = store.read().rows.find((item) => item.name === row.name)
         if (!latest || latest.withdrawn) throw Error('这个插件已下架，暂时无法复制。')
+        if (latest.action === '更新') return onUpdate(latest)
         copy = await fromRelease(latest, cache)
       } else {
         const { items, bundles } = store.read()

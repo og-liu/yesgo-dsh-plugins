@@ -4,12 +4,13 @@ import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { copyFolder, dedicated, deleteWithSession, sessionPlan } from './src/copy-session.js'
 import { safePath } from './src/drafts.js'
 import { available, check, CopyError, editorTools, editSession, preset } from './src/editor.js'
 
 export const name = '@yesgo-dsh/skill-market'
 export const inject = ['profileContext', 'webServer', 'tools', 'agentPresets', 'agents',
-  'sessionController', 'sessionQuery', 'workspaceRegistry', 'userQuestions']
+  'sessions', 'sessionPersistence', 'sessionController', 'sessionQuery', 'workspaceRegistry', 'userQuestions']
 const maxBytes = 8 * 1024 * 1024
 const copyId = /^[a-z0-9][a-z0-9-]{0,63}-[a-f0-9]{32}$/
 const fromAgent = Symbol('editor')
@@ -77,6 +78,7 @@ function revision(files) {
 // The host picks all locations. Neither paths nor commands come from the browser.
 export function workspace(profileDir, openFolder = reveal, trash = trashFolder, ctx) {
   const root = join(profileDir, 'yesgo-market-copies')
+  const previews = new Map()
   const pending = new Set()
   const agentQueues = new Map()
   async function lookup(id) {
@@ -306,13 +308,27 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
       await save({ exported: params.revision })
       return true
     }
-    if (action === 'inspect') {
-      return { ...(await deletionInfo(copy)), trash: process.platform === 'darwin' ? '废纸篓' : '回收站' }
-    }
-    if (action === 'delete') {
+    if (action === 'inspect' || action === 'delete') {
+      const preview = previews.get(copy.id)
+      previews.delete(copy.id)
       const info = await deletionInfo(copy)
-      check(params.revision === info.revision && params.state === info.state, '副本有变化，请重新确认删除。')
-      if (info.state !== 'missing') {
+      const cwd = join(await realpath(root), copy.id)
+      const plan = await sessionPlan(ctx, copy, cwd)
+      const signature = JSON.stringify([copy.sessionId, copy.workspaceId, info, plan])
+      if (action === 'inspect') {
+        const confirmation = randomUUID()
+        if (previews.size >= 128) previews.delete(previews.keys().next().value)
+        previews.set(copy.id, { confirmation, signature, until: Date.now() + 120000 })
+        return { ...info, confirmation, removeSession: !!plan.log, removeFolder: plan.removeFolder,
+          retained: plan.reason, trash: process.platform === 'darwin' ? '废纸篓' : '回收站' }
+      }
+      check(preview && preview.until > Date.now() && params.confirmation === preview.confirmation &&
+        signature === preview.signature && params.revision === info.revision && params.state === info.state &&
+        (!plan.log || params.removeSession === true), '副本或对话有变化，或确认已过期，请重新确认删除。')
+      async function moveToTrash() {
+        const current = await deletionInfo(copy)
+        check(current.state === info.state && current.revision === info.revision, '副本有变化，请重新确认删除。')
+        if (current.state === 'missing') return
         try {
           await trash(copy.path)
           check(!(await lstat(copy.path).catch(missingOk)))
@@ -320,14 +336,15 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
           throw new CopyError('无法移到系统回收站，请检查文件夹权限后重试。')
         }
       }
-      await unlink(registration)
-      // Retire only this copy's dedicated workspace. DSH retains the session logs.
-      const folder = copy.workspaceId && ctx?.workspaceRegistry.get(copy.workspaceId)
-      if (folder && folder.path === join(await realpath(root), copy.id) &&
-          folder.sessionIds.every(id => id === copy.sessionId)) {
-        await ctx.workspaceRegistry.delete(folder.id).catch(() => {})
+      let warning = false
+      if (plan.log) warning = await deleteWithSession(ctx, copy, cwd, plan, moveToTrash)
+      else await moveToTrash()
+      const folder = copyFolder(ctx, copy, cwd)
+      if (plan.removeFolder && dedicated(folder, copy.sessionId)) {
+        try { await ctx.workspaceRegistry.delete(folder.id) } catch { warning = true }
       }
-      return true
+      await unlink(registration)
+      return { removedSession: !!plan.log, warning }
     }
     if (action === 'open') {
       await directory(copy.path)
@@ -367,7 +384,8 @@ export function route(call) {
   return {
     kind: 'exact',
     path: '/yesgo-skill-market/workspace',
-    async handler(req, res) {
+    auth: 'required',
+    async handler(req, res, peer) {
       function reply(status, body) {
         res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
         res.end(JSON.stringify(body))
@@ -388,6 +406,8 @@ export function route(call) {
           chunks.push(chunk)
         }
         const { action, params } = JSON.parse(Buffer.concat(chunks).toString())
+        if (['inspect', 'delete'].includes(action) && peer?.principal?.kind !== 'owner')
+          return reply(403, { error: '请使用本机 DSH 所有者账号操作。' })
         reply(200, { result: await call(action, params) })
       } catch (e) {
         reply(400, { error: e instanceof CopyError ? e.message : '无法操作本机副本，请检查文件夹和访问权限。' })

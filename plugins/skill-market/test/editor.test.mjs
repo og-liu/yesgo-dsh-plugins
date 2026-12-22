@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { link, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, realpath, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -150,10 +150,13 @@ test('reject traversal, aliases, unsafe files, changed role, wrong cwd and a dif
   assert.equal((await tool('plugin_read', { path: 'hard.js' })).ok, false)
 })
 
-test('deletion while asking for a version revokes access and retains history', async t => {
+test('unsupported host keeps history and revokes access during a version prompt', async t => {
   const { run, copy, ctx, agent, tool, folders } = await setup(t)
   ctx.userQuestions.ask = async () => {
-    await run('delete', { ...copy, ...await run('inspect', copy) })
+    const info = await run('inspect', copy)
+    assert.equal(info.removeSession, false)
+    assert.match(info.retained, /保留/)
+    await run('delete', { ...copy, ...info })
     return { answers: [{ id: 'version', selected: ['新功能 · v0.2.0'] }] }
   }
   assert.equal((await tool('plugin_version')).ok, false)
@@ -161,4 +164,105 @@ test('deletion while asking for a version revokes access and retains history', a
   assert.deepEqual(await run('list'), [])
   assert.equal(folders.size, 0)
   assert.ok(ctx.agents.has(agent.id))
+})
+
+async function storedEditor(t) {
+  const fixture = await setup(t)
+  const { ctx, profile, copy, agent, folders } = fixture
+  const root = join(profile, 'sessions')
+  const folder = folders.get(await realpath(copy.path))
+  const id = agent.id
+  const dir = join(root, 'example', id)
+  const path = join(dir, 'session.v4.jsonl')
+  await mkdir(dir, { recursive: true })
+  await writeFile(path, 'chat')
+  const snapshot = { header: { ...agent.session.header, agentPreset: 'dev-rabbit' },
+    location: { kind: 'jsonl', path }, revision: '1', formatStatus: 'current' }
+  const cache = new Map([[id, 'draft']])
+  // A cold session can still be queried without a live writer.
+  ctx.agents = new Map()
+  ctx.sessions = new Map()
+  ctx.sessionPersistence = {
+    stat: async () => snapshot, list: async () => [snapshot],
+    locate: () => ({ path }), tracker: { writers: new Map() },
+    open: async () => ({ close: async () => {} }),
+  }
+  ctx.get = key => key === 'dshHomePath' ? () => root : { table: cache }
+  const registry = ctx.workspaceRegistry
+  registry.pinnedSessionIds = []
+  registry.archiveSession = async sid => registry.archivedSessionIds.push(sid)
+  registry.unarchiveSession = async sid => {
+    registry.archivedSessionIds = registry.archivedSessionIds.filter(item => item !== sid)
+  }
+  folder.detachSession = async sid => { folder.sessionIds = folder.sessionIds.filter(item => item !== sid) }
+  ctx.emit = (event, sid) => {
+    assert.equal(event, 'api-session/removed')
+    assert.equal(sid, id)
+  }
+  return { ...fixture, folder, cache, snapshot, path }
+}
+
+test('confirmed deletion clears only the bound log, cache and exclusive workspace', async t => {
+  const { run, copy, cache, folders, path, create, ctx } = await storedEditor(t)
+  const other = await create()
+  const info = await run('inspect', copy)
+  assert.equal(info.removeSession, true)
+  assert.equal(info.removeFolder, true)
+  await assert.rejects(run('delete', { ...copy, ...info, removeSession: false }), /重新确认/)
+  await assert.rejects(run('delete', { ...copy, ...info }), /重新确认/)
+  assert.equal(await readFile(path, 'utf8'), 'chat')
+  const result = await run('delete', { id: copy.id, ...await run('inspect', copy), sessionId: 'other' })
+  assert.deepEqual(result, { removedSession: true, warning: false })
+  await assert.rejects(readFile(path), { code: 'ENOENT' })
+  assert.equal(cache.size, 0)
+  assert.equal(folders.size, 0)
+  assert.deepEqual(ctx.workspaceRegistry.archivedSessionIds, [])
+  assert.equal((await run('list'))[0].id, other.id)
+})
+
+test('an unrelated session and shared workspace survive removing the bound conversation', async t => {
+  const { run, copy, folder, folders } = await storedEditor(t)
+  folder.sessionIds.push('unrelated')
+  const info = await run('inspect', copy)
+  assert.equal(info.removeFolder, false)
+  assert.equal(info.removeSession, true)
+  await run('delete', { ...copy, ...info })
+  assert.equal(folders.size, 1)
+  assert.deepEqual(folder.sessionIds, ['unrelated'])
+})
+
+test('changed log, busy conversation and failed trash do not destroy chat history', async t => {
+  const { run, copy, ctx, snapshot, path, profile, agent } = await storedEditor(t)
+  const info = await run('inspect', copy)
+  snapshot.revision = '2'
+  await assert.rejects(run('delete', { ...copy, ...info }), /重新确认/)
+  ctx.agents.set(agent.id, { busy: true })
+  await assert.rejects(run('inspect', copy), /处理/)
+  ctx.agents.clear()
+  const broken = workspace(profile, undefined, async () => { throw Error() }, ctx)
+  await assert.rejects(broken('delete', { ...copy, ...await broken('inspect', copy) }), /回收站/)
+  assert.equal(await readFile(path, 'utf8'), 'chat')
+  assert.deepEqual(ctx.workspaceRegistry.archivedSessionIds, [])
+  assert.equal((await run('list')).length, 1)
+})
+
+test('non-JSONL storage, hidden children, a reassigned agent or linked log retain history', async t => {
+  const { run, copy, snapshot, agent, ctx, path, profile } = await storedEditor(t)
+  snapshot.location.kind = 'sqlite'
+  assert.equal((await run('inspect', copy)).removeSession, false)
+  snapshot.location.kind = 'jsonl'
+  const list = ctx.sessionPersistence.list
+  ctx.sessionPersistence.list = async () => [snapshot, { header: { origin: 'side', parentSession: agent.id } }]
+  assert.equal((await run('inspect', copy)).removeSession, false)
+  ctx.sessionPersistence.list = list
+  agent.session.preset = 'standard'
+  assert.equal((await run('inspect', copy)).removeSession, false)
+  agent.session.preset = 'dev-rabbit'
+  const external = join(profile, 'external')
+  await rename(path, external)
+  await symlink(external, path)
+  const info = await run('inspect', copy)
+  assert.equal(info.removeSession, false)
+  await run('delete', { ...copy, ...info })
+  assert.equal(await readFile(external, 'utf8'), 'chat')
 })
