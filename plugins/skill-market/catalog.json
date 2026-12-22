@@ -39,11 +39,12 @@
       "kind": "staff",
       "title": "开发兔",
       "category": "插件开发",
-      "description": "把口述经验、制度和现有材料整理成可执行的流程、操作手册与插件开发文档。",
+      "description": "在对话中修改选中的插件副本，确认版本并整理改动说明。",
       "order": 12,
-      "version": "0.1.0",
+      "version": "0.1.1",
       "history": [
-        "0.1.0"
+        "0.1.0",
+        "0.1.1"
       ],
       "directory": "dev-rabbit",
       "conflicts": [],
@@ -63,9 +64,25 @@
             "test/probe.mjs": "d0a18b89ae686381653e180badbe710e53730d3c0d24050d78560990e7cc2115",
             "test/verify-web.mjs": "d913a3847e6a806c93407e18c8a9369f293f6517fe7d1d8a7a83b437ed24fe8a"
           }
+        },
+        "0.1.1": {
+          "commit": "dcf57deee2ad981a16ff3df0d10c29fe99b11fdf",
+          "files": {
+            "README.md": "88d7e6742acafbca32a62ac7a064a26577b5f4ec15de8031e591e20c7e2c429c",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "cordis.patch.yml": "3bd2cc9cb823d5be3ee4117c1e58acef4c664b1a8f58ed25cf10da12b4b20d01",
+            "docs/DETAIL.md": "af09f02a52dea7e804385b817206c72b974dd2c74284adaca312d19be6bea6a2",
+            "locale/en.json": "80651bdec4c21078e05cbd589bf0850ab5cf204bdaf1c8f7c34fd74d4447a4ac",
+            "locale/zh.json": "423373651d1b06f339176ed005150d85b25f63dc8d99234cd57cc624d839c2e2",
+            "package.json": "619efb81625a7c7a0731672aca77538281008cf45d6c5b0384244fccd8a2a32f",
+            "skills/dev-rabbit/SKILL.md": "2e5ef7b91ceff112d5dcbc09c440cc4cc2824a21f5d30ddfd380e598384df126",
+            "test/preset.test.mjs": "ba07d45295dad33cbc846d8645e7da45fa1d644158c9eea4cc8a1d290f4fa492",
+            "test/probe.mjs": "69e568863ac6408f4a64f4a047c5d96d242a90ea66a1330d6688bf9cd7d203e6",
+            "test/verify-web.mjs": "d913a3847e6a806c93407e18c8a9369f293f6517fe7d1d8a7a83b437ed24fe8a"
+          }
         }
       },
-      "commit": "7d595dc1e879f836b9afd94d14ed94f4ccc1c53a"
+      "commit": "dcf57deee2ad981a16ff3df0d10c29fe99b11fdf"
     },
     {
       "name": "@yesgo-dsh/alliance-purchase",
