@@ -1,4 +1,6 @@
 // DSH host only. Never accept a session, a working directory or a write target from the model.
+import { validDirectory } from './drafts.js'
+
 export const preset = 'dev-rabbit'
 export class CopyError extends Error {}
 export function check(condition, message = '副本信息无效，请刷新后重试。') {
@@ -82,6 +84,31 @@ async function selectVersion(ctx, exec, info) {
   return { from: info.version, version }
 }
 
+async function selectName(ctx, exec, info, options) {
+  check(Array.isArray(options) && options.length >= 2 && options.length <= 3 &&
+    options.every(item => validDirectory(item?.name) && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(item.name) &&
+      typeof item.meaning === 'string' && /[\u3400-\u9fff]/.test(item.meaning) &&
+      !/[\x00-\x1f]/.test(item.meaning) && item.meaning.length <= 40) &&
+    new Set(options.map(item => item.name)).size === options.length,
+    '请按插件用途提供两到三个不同的英文名，每个名字配一句简短的中文解释。')
+  const labels = options.map(({ name, meaning }, i) =>
+    meaning.trim() + ' · ' + name + (i === 0 ? '（推荐）' : ''))
+  const { answers } = await ctx.userQuestions.ask({
+    agent: exec.agent, signal: exec.signal,
+    questions: [{
+      id: 'directory', header: '选择插件英文名',
+      question: '给「' + info.title + '」选一个英文名，用在导出文件和代码目录里。插件显示的中文名保持不变。',
+      options: [...labels, '换一组'].map(label => ({ label })),
+    }],
+  })
+  const answer = answers?.find(a => a.id === 'directory')
+  check(answer?.selected?.length === 1 && !answer.custom, '未选定英文名。请先和用户确认，不要自行命名。')
+  if (answer.selected[0] === '换一组') return null
+  const choice = options[labels.indexOf(answer.selected[0])]
+  check(choice, '未选定英文名。')
+  return choice.name
+}
+
 const string = { type: 'string' }
 const output = {
   schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
@@ -100,6 +127,14 @@ export function editorTools(ctx, access) {
             check(allowed(exec.agent), '仅开发兔能编辑插件副本。')
             return access(exec, action, params)
           }
+          if (name === 'plugin_name') {
+            const info = await run('plugin_copy')
+            if (!info.needsName) return { ok: true, ...info }
+            // Release the copy lock while waiting. Only pass on the user's selection.
+            const directory = await selectName(ctx, exec, info, input.options)
+            if (!directory) return { ok: true, needsName: true, suggestAgain: true }
+            return { ok: true, ...await run(name, { directory }) }
+          }
           if (name === 'plugin_version') {
             const info = await run('plugin_copy')
             // Release the copy lock during the question. Re-check ownership and version afterwards.
@@ -115,7 +150,11 @@ export function editorTools(ctx, access) {
     }
   }
   const tools = [
-    tool('plugin_copy', '核对当前会话绑定的插件、版本和可用文件。fresh 为 true 表示从零新建，沿用初始版本。开始或继续时先调用。'),
+    tool('plugin_copy', '核对当前会话绑定的插件、英文名、版本和文件。新草稿 needsName 为真时用 plugin_name 请用户选英文名。已有插件沿用原名。开始或继续时先调用。'),
+    tool('plugin_name', '仅给 needsName 为真的新插件提供 2～3 个英文名供用户选择。name 用小写英文和短横线，meaning 用中文解释，最推荐的放首位。suggestAgain 为真时换一组。',
+      { options: { type: 'array', minItems: 2, maxItems: 3, items: {
+        type: 'object', properties: { name: string, meaning: string }, required: ['name', 'meaning'], additionalProperties: false,
+      } } }, ['options']),
     tool('plugin_read', '读取副本内的文本文件，以字符 offset 分页。', { path: string, offset: { type: 'integer', minimum: 0 } }, ['path']),
     tool('plugin_version', '请用户为这份副本选择新版本并保存。仅在需要修改且 needsVersion 为真时调用。'),
     tool('plugin_edit', '将文件中的唯一一处 oldText 替换为 newText。新建文件时省略 oldText。请尽量只替换必要的片段，不能直接修改版本号。',

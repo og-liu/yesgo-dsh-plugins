@@ -118,8 +118,9 @@ export async function snapshot(api, items, reuse = []) {
   return { rows, bundles }
 }
 // Re-read the live profile before every write. Never approve scripts automatically.
-export async function change(api, item, requested, action) {
-  const localRow = classify(item, await inventory(api))
+export async function change(api, item, requested, action, guardInstall) {
+  const bundles = await inventory(api)
+  const localRow = classify(item, bundles)
   const row = action === '更新' ? await check(api, localRow) : localRow
   const allowed =
     (action === '卸载' && row?.removable) ||
@@ -134,6 +135,7 @@ export async function change(api, item, requested, action) {
   )
     throw Error('插件状态已变化，请重新检查')
   const { name, version } = item
+  if (action !== '卸载') await guardInstall?.(name, bundles)
   let result
   if (action === '启用') {
     result = unwrap(await api.setBundleEnabled(name, true))

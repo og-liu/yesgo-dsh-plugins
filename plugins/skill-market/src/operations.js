@@ -15,7 +15,7 @@ export function bulkTargets(tab, rows) {
 }
 
 // Keep the operation alive while DSH switches panels or rebuilds the plugin list.
-export function createOperations(api, store) {
+export function createOperations(api, store, guardInstall) {
   let notice = null
   const listeners = new Set()
   function publish(next) {
@@ -34,6 +34,22 @@ export function createOperations(api, store) {
     notify(text, kind = 'success') {
       if (!notice?.busy) publish({ kind, text })
     },
+    async preview(title, action, apply) {
+      if (notice?.busy) return
+      publish({ busy: true, kind: 'progress', text: '正在' + action + '「' + title + '」…' })
+      let next
+      try {
+        const { restart, interrupted } = await apply()
+        const text = interrupted ? '原插件已卸下，请重启 DSH 后再操作。'
+          : restart ? '请重启 DSH 让切换生效。'
+          : action === '停止预览' ? '已停止预览，草稿和对话已保留'
+          : action === '安装' ? '已切回正式版' : '正在预览，请打开插件查看效果'
+        next = { kind: restart ? 'warning' : 'success', text: title + ' · ' + text }
+      } catch (error) {
+        next = { kind: 'error', text: error.message }
+      }
+      try { await store.refresh('changed') } finally { publish(next) }
+    },
     async run(requests) {
       if (!requests.length || notice?.busy || !store.read().verified) return
       const failures = []
@@ -49,7 +65,7 @@ export function createOperations(api, store) {
           const state = store.read()
           const item = state.verified && state.items.find((x) => x.name === row.name)
           if (!item) throw Error('清单已变化，请重新检查')
-          const result = await change(api, item, row, action)
+          const result = await change(api, item, row, action, guardInstall)
           restart ||= result.restart
           message = row.title + ' · ' + result.message
         } catch (e) {

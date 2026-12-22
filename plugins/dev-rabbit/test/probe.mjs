@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const inject = ['agentPresets', 'agents', 'skills', 'tools', 'loader', 'sessionController',
-  'profileContext', 'workspaceRegistry', 'sessionQuery', 'userQuestions']
+  'profileContext', 'workspaceRegistry', 'sessionQuery', 'userQuestions', 'pluginManager']
 const id = 'dev-rabbit'
 
 function toolCall(name, args, step) {
@@ -22,10 +22,18 @@ export function apply(ctx) {
   // Supply every stream, including title generation. Never contact an inference service.
   let step = 0
   let versionQuestions = 0
+  let nameQuestions = 0
   let sawNewPlugin = false
   let sawManual = false
   let sawOpening = false
   ctx.on('user-questions/request', async ({ questions }) => {
+    if (questions[0].id === 'directory') {
+      nameQuestions++
+      const options = questions[0].options
+      assert.match(options[0].label, /客户回访.*customer-followup.*推荐/)
+      assert.equal(options.at(-1).label, '换一组')
+      return { answers: [{ id: 'directory', selected: [options[1].label] }] }
+    }
     versionQuestions++
     assert.equal(questions[0].options[0].label, '小改动 · v0.1.9')
     assert.equal(questions[0].options[1].label, '新功能 · v0.2.0')
@@ -54,7 +62,10 @@ export function apply(ctx) {
         sawNewPlugin &&= request.messages.at(-1).content.some(block => block.text?.includes('"fresh":true'))
         block = toolCall('plugin_read', { path: 'client.js' }, step)
       }
-      if (step === 12) block = toolCall('plugin_edit', {
+      if (step === 12) block = toolCall('plugin_name', { options: [
+        { name: 'customer-followup', meaning: '客户回访' }, { name: 'followup-reminder', meaning: '回访提醒' },
+      ] }, step)
+      if (step === 13) block = toolCall('plugin_edit', {
         path: 'client.js', oldText: '新插件的功能将在这里显示。', newText: '今天没有回访任务。',
       }, step)
       if (step === 3) block = toolCall('plugin_read', { path: 'demo.js' }, step)
@@ -93,7 +104,7 @@ export function apply(ctx) {
       const two = await run('edit', b)
       assert.ok(one.sessionId && two.sessionId && one.sessionId !== two.sessionId)
       const { starter } = await import(new URL('./src/drafts.js', process.env.MARKET_MODULE))
-      const { contents, ...draft } = starter('follow-up', '回访助手', new Uint8Array([1]), '按天列出回访任务')
+      const { contents, ...draft } = starter('plugin-123-456', '回访助手', new Uint8Array([1]), '按天列出回访任务')
       const fresh = await run('create', { ...draft, files: Object.fromEntries(Object.entries(contents)
         .map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')])) })
       const first = await run('edit', fresh)
@@ -106,7 +117,7 @@ export function apply(ctx) {
     assert.equal(presets.composedPreset(agent.ctx), id)
     assert.equal(agent.session.header.cwd, realpathSync(a.path))
     const names = ctx.tools.getAll(agent).map(t => t.name)
-    for (const name of ['plugin_copy', 'plugin_edit', 'plugin_read', 'plugin_version', 'skill']) assert.ok(names.includes(name), name)
+    for (const name of ['plugin_copy', 'plugin_edit', 'plugin_read', 'plugin_version', 'plugin_name', 'skill']) assert.ok(names.includes(name), name)
     for (const name of ['write', 'edit', 'bash', 'read', 'plugin_manager', 'web_fetch']) assert.ok(!names.includes(name), name)
     if (phase === 'create') {
       agent.followup({ role: 'user', id: crypto.randomUUID(), source: { kind: 'user' },
@@ -137,11 +148,29 @@ export function apply(ctx) {
       assert.equal(step, 11)
       assert.ok(sawNewPlugin)
       assert.equal((await run('export', fresh)).revision, fresh.initial)
+      const preview = async mode => {
+        const plan = await run('previewPlan', { id: fresh.id, mode })
+        assert.deepEqual(await run('previewApply', { id: fresh.id, confirmation: plan.confirmation }), { restart: false })
+      }
+      await preview('start')
+      const client = () => readFileSync(join(ctx.profileContext.dir, 'node_modules', fresh.name, 'client.js'), 'utf8')
+      assert.equal(await run('previewCard', first), null)
       await chat('确认，先显示今天没有回访任务。')
-      assert.equal(step, 13)
+      assert.equal(step, 14)
+      assert.equal(nameQuestions, 1)
       assert.equal(versionQuestions, 1)
+      assert.doesNotMatch(client(), /今天没有回访任务/)
+      assert.equal(await run('previewCard', one), null)
+      const card = await run('previewCard', first)
+      assert.equal(card?.title, fresh.title)
+      assert.ok(card?.token)
+      assert.deepEqual(await run('updatePreview', { ...first, token: card.token }), { restart: false })
+      assert.match(client(), /今天没有回访任务/)
+      assert.equal(await run('previewCard', first), null)
+      await preview('stop')
     }
     const bundle = await run('export', fresh)
+    assert.equal(bundle.exportDirectory, 'followup-reminder')
     assert.match(Buffer.from(bundle.files['client.js'], 'base64').toString(), /今天没有回访任务/)
     const records = await run('list')
     assert.equal(records.find(c => c.id === fresh.id).version, '0.1.0')

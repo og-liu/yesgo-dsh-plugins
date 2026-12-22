@@ -1,16 +1,19 @@
-import { cardActions, cardStatus, editLabel, openingPrompt, matchesStatus, statusOptions } from './card.js'
-import { editRestriction } from './drafts.js'
+import { cardActions, cardStatus, editLabel, guardInstall, openingPrompt, previewCopies, previewRow, matchesStatus, statusOptions } from './card.js'
+import { editRestriction, releaseName, validDirectory } from './drafts.js'
 import { id, local } from './market.js'
 import { bulkTargets, createOperations } from './operations.js'
-import { createStore, interval } from './store.js'
-import { Import, workspace, saveCopy, exportCopy } from './develop.jsx'
+import { createStore, interval, updateGroups } from './store.js'
+import { Import, workspace, saveCopy, prepareExport, exportCopy } from './develop.jsx'
 import { Create } from './create.jsx'
 import { Icon } from './icons.jsx'
 import { StatusFilter } from './status-filter.jsx'
+import { PreviewDock } from './preview-dock.jsx'
 import css from './style.css'
 
 const { useState, useEffect, useRef } = React
 const tabs = { staff: '数字员工', plugin: '功能插件', mine: '我的插件', data: '数据底座' }
+const previewLabels = { start: '预览', stop: '停止预览', install: '安装' }
+const previewHint = '预览不会自动刷新，以免开发兔还没写完的代码导致插件报错。改好后，点对话里的「更新预览」看最新效果。没有卡片时，可以先点「停止预览」，再点「预览」。'
 const bulkIcons = { 更新: 'sync', 安装: 'download', 卸载: 'remove' }
 const cardIcons = {
   '@yesgo-dsh/alliance-purchase': 'bag',
@@ -59,13 +62,24 @@ function Modal({ title, close, children }) {
     </dialog>
   )
 }
-function Summary({ modal, close, execute, blocked }) {
-  const { updates, added, failed } = modal
+function releaseAction(row) {
+  return row.officialUpdate ? '更新' : row.firstRelease ? '安装正式版' : '安装'
+}
+function versionText(row) {
+  if (row.officialUpdate) return 'v' + row.officialVersion + ' → v' + row.version
+  return 'v' + (row.current || row.version) + (row.action === '更新' && row.current ? ' → v' + row.version : '')
+}
+function Summary({ modal, close, execute, blocked, switchRelease }) {
+  const { updates, published, failed } = modal
+  const added = modal.added.filter(r => !published.some(p => p.name === r.name))
+  const batch = updates.filter(r => !r.preview)
+  const individual = [...updates.filter(r => r.preview), ...published]
   return (
     <Modal title="技能更新" close={close}>
-      {!updates.length && !failed.length && !modal.blockedRows.length && <strong>全部技能都是最新版</strong>}
+      {!updates.length && !published.length && !failed.length && !modal.blockedRows.length && <strong>全部技能都是最新版</strong>}
       <p>
         新增 {added.length} 项 · 可更新 {updates.length} 项 · 未能确认 {failed.length} 项
+        {published.length > 0 && ' · 正式版已上线 ' + published.length + ' 项'}
       </p>
       {modal.blockedRows.map((r) => (
         <p key={r.name}>
@@ -80,7 +94,18 @@ function Summary({ modal, close, execute, blocked }) {
           {r.title} · {r.status}
         </p>
       ))}
-      {updates.map((r) => (
+      {individual.map(r => (
+        <div className="ym-version ym-release" key={r.name}>
+          <span>{r.title} · {r.status}
+            <small>{r.firstRelease ? '正式版已上线' : '正式版可更新'}　{versionText(r)}</small>
+          </span>
+          <button className="primary" disabled={blocked} onClick={() => switchRelease(r)}>
+            {releaseAction(r)}
+          </button>
+        </div>
+      ))}
+      {individual.length > 0 && <p>切换到正式版会停止对应预览，保留副本和对话。请逐项确认，批量更新会跳过这些插件。</p>}
+      {batch.map((r) => (
         <div className="ym-version" key={r.name}>
           <span>{r.title}</span>
           <small>
@@ -91,16 +116,16 @@ function Summary({ modal, close, execute, blocked }) {
           </button>
         </div>
       ))}
-      {updates.length > 0 && <p>更新会替换当前 DSH 中的插件代码，可能需要重启。</p>}
+      {batch.length > 0 && <p>更新会替换当前 DSH 中的插件代码，可能需要重启。</p>}
       <footer>
         <button onClick={close}>关闭</button>
-        {updates.length > 0 && (
+        {batch.length > 0 && (
           <button
             disabled={blocked}
             className="primary"
-            onClick={() => execute(updates.map((row) => ({ row, action: '更新' })))}
+            onClick={() => execute(batch.map((row) => ({ row, action: '更新' })))}
           >
-            全部更新
+            {individual.length ? '更新其余 ' + batch.length + ' 项' : '全部更新'}
           </button>
         )}
       </footer>
@@ -197,7 +222,7 @@ function Page({ ctx, session }) {
       setCopyError('')
     }).catch((error) => { if (current) setCopyError(error.message) })
     return () => { current = false }
-  }, [revision])
+  }, [revision, state.bundles])
   const notice = React.useSyncExternalStore(operations.subscribe, operations.read)
   const busy = Boolean(notice?.busy)
   const { notify } = operations
@@ -249,23 +274,53 @@ function Page({ ctx, session }) {
     const action = copy.fresh ? '已保存草稿，点「开始开发」和开发兔聊聊' : copy.base && !copy.changes ? '已复制到「我的插件」' : '已导入'
     notify(saved.title + ' · ' + action)
   }
-  async function useCopy(copy, action) {
-    if (copyBusy) return
+  async function preview(copy, mode, row) {
+    if (copyBusy || operations.read()?.busy) return
     setCopyBusy(copy.id)
     try {
-      if (action === 'edit' || action === 'replace') {
+      const info = await workspace('previewPlan', { id: copy.id, mode, version: row?.version, targetName: row?.name })
+      if (!info?.confirmation || info.mode !== mode) throw Error('请重启 DSH 加载新版技能市场。')
+      if (row && (info.officialName || copy.name) !== row.name) throw Error('正式版有变化，请刷新后重新确认。')
+      if (mounted.current) open({ type: 'preview', copy, info, title: row?.title || copyTitle(copy),
+        label: row ? releaseAction(row) : previewLabels[mode] })
+    } catch (error) {
+      close()
+      notify(error.message, 'error')
+      store.refresh('changed')
+    } finally {
+      setCopyBusy(null)
+    }
+  }
+  function switchPreview({ copy, info, title }) {
+    close()
+    if (info.mode === 'install' && (!state.verified ||
+      !marketRows.some(r => r.name === (info.officialName || copy.name) && r.preview?.id === copy.id &&
+        !r.withdrawn && r.version === info.version))) {
+      notify('正式版有变化，请刷新后重新确认。', 'warning')
+      return
+    }
+    operations.preview(title, previewLabels[info.mode], () =>
+      workspace('previewApply', { id: copy.id, confirmation: info.confirmation }))
+  }
+  async function useCopy(copy, action) {
+    if (copyBusy) return
+    const naming = action === 'name' || (action === 'replace' && modal.naming)
+    setCopyBusy(copy.id)
+    try {
+      if (action === 'edit' || action === 'replace' || naming) {
         const result = await workspace('edit', { id: copy.id, replace: action === 'replace' ? modal.previous : undefined })
         if (!mounted.current) return
         if (result.reason) {
-          open({ type: 'recover', copy, ...result })
+          open({ type: 'recover', copy, naming, ...result })
           return
         }
         setCopies(list => list.map(entry => entry.id === copy.id ? { ...entry, sessionId: result.sessionId } : entry))
         ctx.uiWorkspace.openSession(result.sessionId)
-        if (result.created) {
+        if (result.created || naming) {
           const binding = ctx.sessions.binding(result.sessionId)
           if (binding) ctx.get('conversation')?.input.requestDraftInitialization(binding, {
-            prompt: openingPrompt(copy, copyTitle(copy)),
+            prompt: naming ? '请根据「' + copyTitle(copy) + '」的用途，给我几个带中文解释的英文名供选择。只确定导出名称，不改功能。'
+              : openingPrompt(copy, copyTitle(copy)),
             whenDraftExists: 'keep',
           })
         }
@@ -283,14 +338,15 @@ function Page({ ctx, session }) {
         else if (result.removedSession) notify(copyTitle(copy) + ' · 已删除文件和开发兔对话')
         else notify(copyTitle(copy) + (state === 'missing' ? ' · 已移除记录' : ' · 已移到' + trash))
       } else if (action === 'export') {
-        const skipped = await exportCopy(copy, state.items)
-        if (skipped) notify('已生成压缩包，跳过了 ' + skipped + ' 个文件或文件夹。请检查后再交付。', 'warning')
-        else notify(copyTitle(copy) + ' · 已生成 ZIP 压缩包，请交给负责人审核')
-      } else if (action === 'path') {
-        await navigator.clipboard.writeText(copy.path)
-        notify('已复制文件夹路径')
-      } else {
-        await workspace('open', { id: copy.id })
+        const info = await prepareExport(copy, state.items)
+        if (mounted.current) open({ type: 'export', copy, info, directory: info.directory })
+        return
+      } else if (action === 'confirmExport') {
+        const { info, directory } = modal
+        const filename = await exportCopy(copy, info, directory)
+        if (!info.directory) reloadCopies(n => n + 1)
+        if (info.skipped) notify('已生成 ' + filename + '，跳过了 ' + info.skipped + ' 个文件或文件夹。请检查后再交付。', 'warning')
+        else notify('已生成 ' + filename + '，请交给负责人审核')
       }
       close()
     } catch (error) {
@@ -298,7 +354,7 @@ function Page({ ctx, session }) {
         open({ type: 'draft-saved', copy, error: error.message })
         return
       }
-      notify(action === 'path' ? '复制失败，请在详情里手动复制路径。' : error.message, 'error')
+      notify(error.message, 'error')
       close()
     } finally {
       setCopyBusy(null)
@@ -309,7 +365,6 @@ function Page({ ctx, session }) {
     close()
     setRefreshed(false)
     setManual(mode)
-    reloadCopies((n) => n + 1)
     const result = await store.refresh('manual')
     if (!mounted.current) return
     setManual(null)
@@ -370,14 +425,15 @@ function Page({ ctx, session }) {
     update(value)
   }
   const blocked = headerBusy || !state.verified
+  const previews = previewCopies(state.bundles, copies)
   const justLocal = state.bundles.filter(
-    (b) => b.installed && local(b) && b.name.startsWith('@yesgo-dsh/') && b.name !== id,
+    (b) => b.installed && local(b) && b.name.startsWith('@yesgo-dsh/') && b.name !== id && previews.get(b.name)?.name !== b.name,
   )
   // A locally linked developer preset is a staff member, never an editable source copy.
   const developer = justLocal.find(b => b.name === '@yesgo-dsh/dev-rabbit')
   const developerIntro = '把你的想法做成新插件，或修改已有插件的副本。先聊方案，做好后导出交给负责人审核。'
   const descriptionOf = row => developer && !row.copy && row.name === developer.name ? developerIntro : row.description
-  const marketRows = [...state.rows]
+  const marketRows = state.rows.map(row => previewRow(row, previews))
   if (developer && !marketRows.some(row => row.name === developer.name)) {
     marketRows.push({
       name: developer.name, title: '开发兔', current: developer.version, kind: 'staff', isLink: true,
@@ -394,14 +450,20 @@ function Page({ ctx, session }) {
     isLink: true,
   }))
   const drafts = copies.map((copy) => {
+    const active = previews.get(copy.name) || previews.get(releaseName(copy))
+    const own = active?.id === copy.id
+    const release = own && marketRows.find(r => r.preview?.id === copy.id && (r.officialUpdate || r.firstRelease))
     const newer = copy.base && state.items.some((i) => i.name === copy.name && i.version !== copy.base.version)
     return {
       name: copy.name,
       title: copyTitle(copy),
       current: copy.version,
       copy,
-      status: copy.fresh ? '新插件' : copy.base ? '本机副本' : '已导入',
-      description: copy.fresh
+      previewing: own, otherPreview: !!active && !own, release,
+      status: own ? (active.active ? '预览中' : '预览已停用') : copy.fresh ? '新插件' : copy.base ? '本机副本' : '已导入',
+      previewVersion: own ? active.previewVersion : undefined,
+      description: release ? '正式版 v' + release.version + (release.firstRelease ? ' 已上线' : ' 可更新') + '。点「技能更新」切换到正式版，副本和对话会保留。'
+        : own ? '为避免代码没写完就运行报错，预览不会自动刷新。改好后点对话里的「更新预览」。' : copy.fresh
         ? copy.idea || (copy.sessionId ? '接着和开发兔完善第一版，做好后导出交给负责人审核。' : '点「开始开发」，告诉开发兔你想做什么。')
         : (newer ? '市场已有新版，当前副本保留原来的修改。' : '') +
           '创建于 ' + new Date(copy.created).toLocaleString('zh-CN') +
@@ -418,7 +480,9 @@ function Page({ ctx, session }) {
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)),
     current = Math.min(page, pages)
   const visible = filtered.slice((current - 1) * pageSize, current * pageSize)
-  const updates = state.rows.filter((r) => r.action === '更新' || r.lastUpdate)
+  const groups = updateGroups(marketRows)
+  const updates = [...groups.updates, ...groups.published, ...marketRows.filter(r => r.lastUpdate)]
+  const switchRelease = row => preview(row.preview, 'install', row)
   const details = (row) => open({ type: 'detail', row })
   const confirm = (row, action) => open({ type: 'confirm', row, action })
   function execute(requests) {
@@ -431,12 +495,16 @@ function Page({ ctx, session }) {
       const run = (action) => () => useCopy(row.copy, action)
       return (
         <>
-          <button className="ym-remove" disabled={!!copyBusy} onClick={run('inspect')}>
+          <button className="ym-remove" disabled={!!copyBusy || busy || row.previewing}
+            title={row.previewing ? '请先停止预览' : undefined} onClick={run('inspect')}>
             <Icon name="remove" size={14} />删除
           </button>
-          {detail && <button disabled={!!copyBusy} onClick={run('path')}>复制路径</button>}
-          {detail && <button disabled={!!copyBusy} onClick={run('open')}>打开文件夹</button>}
           <button disabled={!!copyBusy} onClick={run('export')}>导出</button>
+          <button className="ym-preview" disabled={headerBusy || !!copyBusy || row.otherPreview}
+            title={row.otherPreview ? '请先停止另一份同名副本的预览' : undefined}
+            onClick={() => preview(row.copy, row.previewing ? 'stop' : 'start')}>
+            {row.previewing ? '停止预览' : '预览'}
+          </button>
           <button className="primary" disabled={!!copyBusy} onClick={run('edit')}>
             <Icon name="edit" size={14} />{editLabel(row.copy)}
           </button>
@@ -444,6 +512,13 @@ function Page({ ctx, session }) {
       )
     }
     if (row.isLink) return null
+    if (row.preview) return (
+      <>
+        <button disabled={headerBusy || !!copyBusy} onClick={() => preview(row.preview, 'stop')}>停止预览</button>
+        {!row.withdrawn && <button className="primary" disabled={blocked || !!copyBusy}
+          onClick={() => switchRelease(row)}>{releaseAction(row)}</button>}
+      </>
+    )
     const pending = busy && notice.name === row.name ? notice.action : null
     const applying = pending && pending !== '卸载'
     const { primary, canApply, canRemove, canEdit } = cardActions(row, blocked || !state.rows.includes(row))
@@ -486,8 +561,9 @@ function Page({ ctx, session }) {
     )
   }
   const row =
-    modal?.type === 'detail' && !modal.row.copy && !modal.row.isLink
-      ? (state.rows.find((x) => x.name === modal.row.name) ?? modal.row)
+    modal?.type === 'detail'
+      ? (modal.row.copy ? drafts.find(x => x.copy?.id === modal.row.copy.id)
+          : marketRows.find(x => x.name === modal.row.name)) ?? modal.row
       : modal?.row
   const noResults = q || status
   return (
@@ -527,19 +603,19 @@ function Page({ ctx, session }) {
             {updates.length > 0 && !modal && !manual && (
               <div className="ym-hover">
                 <section>
-                  <strong>有 {updates.length} 个插件可更新</strong>
+                  <strong>{groups.published.length ? '正式版动态（' + updates.length + '）' : '有 ' + updates.length + ' 个插件可更新'}</strong>
                   {updates.map((r) => (
                     <div key={r.name} className="ym-version">
-                      <span>{r.title}</span>
+                      <span>{r.title}{r.preview && ' · ' + r.status}</span>
                       <small>
-                        {r.current} → {r.version}
+                        {r.firstRelease ? '正式版已上线' : r.preview ? versionText(r) : r.current + ' → ' + r.version}
                       </small>
                     </div>
                   ))}
                   <p>
                     {state.error || updates.some((r) => r.lastUpdate) || !state.verified
                       ? '上次检查结果，请重试'
-                      : '点击「技能更新」后选择「更新」或「全部更新」'}
+                      : updates.some(r => r.preview) ? '预览中的插件请点「技能更新」逐项确认' : '点击「技能更新」后选择「更新」或「全部更新」'}
                   </p>
                 </section>
               </div>
@@ -618,22 +694,22 @@ function Page({ ctx, session }) {
                   className="ym-face"
                   onClick={() => details(r)}
                   aria-label={'查看' + r.title + '详情'}
-                  aria-description={cardStatus(r) + '，版本 ' + (r.current || r.version)}
+                  aria-description={cardStatus(r) + '，' + versionText(r) + (r.preview ? '，' + r.status : '')}
                 >
                   <span className="ym-icon">
                     <Icon name={cardIcons[r.name] || tab} size={22} />
                   </span>
                   <span className="ym-name">
                     <strong title={r.title}>{r.title}</strong>
-                    <small>
-                      v{r.current || r.version}
-                      {r.action === '更新' && r.current && ' → v' + r.version}
-                    </small>
+                    <small title={versionText(r)}>{versionText(r)}</small>
                   </span>
-                  <span className="ym-state" data-status={cardStatus(r)}>{cardStatus(r)}</span>
+                  <span className="ym-badges">
+                    <span className="ym-state" data-status={cardStatus(r)}>{cardStatus(r)}</span>
+                    {(r.officialUpdate || r.firstRelease) && <small>{r.status}</small>}
+                  </span>
                 </button>
                 <p>{descriptionOf(r)}</p>
-                <footer className="ym-actions">
+                <footer className="ym-actions" data-copy={!!r.copy}>
                   <button className="ym-details" onClick={() => details(r)}>
                     详情<Icon name="right" size={14} />
                   </button>
@@ -685,7 +761,7 @@ function Page({ ctx, session }) {
       </footer>
       {modal?.type === 'detail' && (
         <Modal title={row.title} close={close}>
-          <p>{descriptionOf(row)}</p>
+          <p>{row.previewing ? previewHint : descriptionOf(row)}</p>
           {row.copy ? (
             <>
               {row.copy.fresh ? (
@@ -693,16 +769,50 @@ function Page({ ctx, session }) {
               ) : (
                 <p>点「{editLabel(row.copy)}」进入开发兔对话，只修改这份副本。改好后点「导出」，把压缩包交给负责人审核。</p>
               )}
+              {!row.previewing && <p>{row.otherPreview ? '请先停止另一份同名副本的预览。' :
+                '点「预览」可以在 DSH 里使用这份副本。同名正式版会先卸下，停止预览后需要手动安装。'}</p>}
               <code className="ym-path">{row.copy.path}</code>
             </>
           ) : <code>{row.name}</code>}
           <p>
             {row.status}　{row.current && (row.copy?.fresh ? '草稿 v' : row.copy ? '副本 v' : '本机 v') + row.current}　
+            {row.previewVersion && '预览 v' + row.previewVersion}
+            {row.preview && '预览 v' + row.preview.previewVersion + '　'}
             {row.version && !row.withdrawn && '目录 v' + row.version}
           </p>
+          {row.release && <p>{descriptionOf(row)}</p>}
+          {row.preview && !row.withdrawn && <p>
+            {row.officialVersion && (row.legacy ? '副本基于正式版 v' : '上次安装的正式版是 v') + row.officialVersion + '。'}
+            点「{releaseAction(row)}」会先停止预览，再安装正式版。
+          </p>}
           {row.canEnable && <p>当前插件已停用，启用后即可使用，无需重新安装。</p>}
           {row.status === '旧包冲突' && <p>先备份品牌配置，在 DSH 中卸载旧包后再安装。</p>}
-          {!row.isLink && <footer>{buttons(row, true)}</footer>}
+          {!row.isLink && (
+            <footer className={row.copy ? 'ym-copy-actions' : undefined}>{buttons(row, true)}</footer>
+          )}
+        </Modal>
+      )}
+      {modal?.type === 'preview' && (
+        <Modal title={modal.label + '「' + modal.title + '」？'} close={close}>
+          {modal.info.mode === 'start' ? (
+            <>
+              <p>{modal.info.previous ? '会先卸下正式版 ' + (modal.info.officialName || modal.copy.name) + ' v' + modal.info.previous + '，再' : '将在当前 DSH 中'}
+                运行这份副本（v{modal.info.version}）。</p>
+              <p>{previewHint}</p>
+              <p>停止预览后会保留副本和对话。{(modal.info.previous || !modal.copy.fresh) && '如需正式版，请手动安装。'}</p>
+              <p className="ym-copy-warning"><Icon name="alert" size={16} />副本会在本机运行，可能读写真实数据。只预览你信任的代码。</p>
+            </>
+          ) : modal.info.mode === 'install' ? (
+            <p>会先停止「{copyTitle(modal.copy)}」的预览，再安装正式版 {modal.info.officialName || modal.copy.name} v{modal.info.version}。副本和开发兔对话都会保留。</p>
+          ) : (
+            <p>只卸下当前预览的副本，保留文件和开发兔对话。{!modal.copy.fresh && '如需正式版，请回到市场卡片点「安装」。'}</p>
+          )}
+          <footer>
+            <button onClick={close}>取消</button>
+            <button className="primary" disabled={busy || !!copyBusy} onClick={() => switchPreview(modal)}>
+              {modal.label}
+            </button>
+          </footer>
         </Modal>
       )}
       {modal?.type === 'create' && (
@@ -727,6 +837,42 @@ function Page({ ctx, session }) {
           <footer>
             <button disabled={!!copyBusy} onClick={close}>取消</button>
             <button className="primary" disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'replace')}>新建对话</button>
+          </footer>
+        </Modal>
+      )}
+      {modal?.type === 'export' && (
+        <Modal title={'导出「' + copyTitle(modal.copy) + '」？'} close={close}>
+          {!modal.info.directory && (
+            <>
+              <p>这份草稿还没有英文名。点「请开发兔起名」后发送消息，看中文解释选一个名字，再回来导出。</p>
+              <button disabled={!!copyBusy} onClick={() => useCopy(modal.copy, 'name')}>
+                <Icon name="mine" size={16} />请开发兔起名
+              </button>
+              <label className="ym-export-name">
+                也可以自己填写英文名
+                <input value={modal.directory} placeholder="例如 customer-followup" maxLength={64}
+                  spellCheck={false} autoCapitalize="none" disabled={!!copyBusy}
+                  onChange={e => open({ ...modal, directory: e.target.value.trim() })} />
+                <small>用作仓库目录名，可用小写英文字母、数字和短横线。</small>
+              </label>
+            </>
+          )}
+          {(modal.info.directory || modal.directory) && <div className="ym-export-file">
+            <Icon name="document" size={20} />
+            {modal.info.directory || validDirectory(modal.directory) ? modal.directory + modal.info.suffix : '请换一个有效的英文名'}
+          </div>}
+          <p>将副本已保存的源码和交付说明下载到本机，不会自动上传或发布。交付前请检查是否包含密码、密钥或客户资料。</p>
+          {previews.get(modal.copy.name)?.id === modal.copy.id && (
+            <p className="ym-copy-intro">不用停止预览。即使还没更新预览，已保存的修改也会一并导出。</p>
+          )}
+          {modal.info.skipped > 0 && <p className="ym-copy-warning"><Icon name="alert" size={16} />
+            有 {modal.info.skipped} 个文件或文件夹不会打包，请在交付前检查压缩包。</p>}
+          <footer>
+            <button disabled={!!copyBusy} onClick={close}>取消</button>
+            <button className="primary" disabled={!!copyBusy || (!modal.info.directory && !validDirectory(modal.directory))}
+              onClick={() => useCopy(modal.copy, 'confirmExport')}>
+              <Icon name="download" size={15} />{copyBusy ? '正在导出…' : '确认导出'}
+            </button>
           </footer>
         </Modal>
       )}
@@ -779,7 +925,8 @@ function Page({ ctx, session }) {
         </Modal>
       )}
       {modal?.type === 'summary' && (
-        <Summary modal={modal} close={close} execute={execute} blocked={blocked} />
+        <Summary modal={{ ...modal, ...groups }} close={close} execute={execute}
+          blocked={blocked || !!copyBusy} switchRelease={switchRelease} />
       )}
     </div>
   )
@@ -794,7 +941,8 @@ function apply(ctx) {
   const store = createStore(ctx.remote.pluginManager, __CATALOG__, { storage })
   const session = {
     store,
-    operations: createOperations(ctx.remote.pluginManager, store),
+    operations: createOperations(ctx.remote.pluginManager, store, (name, bundles) =>
+      guardInstall(name, bundles, () => workspace('list'))),
     pageState: {
       tab: 'plugin',
       q: '',
@@ -805,6 +953,10 @@ function apply(ctx) {
   }
   ctx.slots.inject('main', () =>
     ctx.slots.register({ name: 'main', key: id }, () => <Page ctx={ctx} session={session} />),
+  )
+  ctx.slots.inject('conversation.input.dock', () =>
+    ctx.slots.register({ name: 'conversation.input.dock', id: 'yesgo-preview', order: 30 },
+      props => <PreviewDock {...props} remote={ctx.remote} />),
   )
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id, order: 5, label: () => '技能市场' }, Icon),

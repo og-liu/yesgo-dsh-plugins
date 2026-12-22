@@ -1,4 +1,4 @@
-import { catalog, fetchCatalog, snapshot, validateRefresh } from './market.js'
+import { catalog, fetchCatalog, inventory, snapshot, validateRefresh } from './market.js'
 
 export const interval = 30 * 60 * 1000
 const cacheKey = 'yesgo.market.v1'
@@ -58,13 +58,20 @@ function restore(storage, builtin) {
   }
 }
 
+export function updateGroups(rows) {
+  return {
+    updates: rows.filter((r) => r.action === '更新' || r.officialUpdate),
+    published: rows.filter((r) => r.firstRelease),
+    failed: rows.filter((r) => pending.includes(r.status)),
+    blockedRows: rows.filter((r) => excluded.includes(r.status)),
+  }
+}
+
 export function summary(rows, previous) {
   return {
     type: 'summary',
-    updates: rows.filter((r) => r.action === '更新'),
-    failed: rows.filter((r) => pending.includes(r.status)),
+    ...updateGroups(rows),
     added: rows.filter((r) => !r.withdrawn && !previous.some((i) => i.name === r.name)),
-    blockedRows: rows.filter((r) => excluded.includes(r.status)),
   }
 }
 
@@ -118,7 +125,10 @@ export function createStore(api, builtin, { storage, now = Date.now, request } =
     } catch {
       // On a first offline visit, the bundled catalog can still be browsed.
       let fallback = {}
-      if (state.loading) {
+      if (!state.loading) {
+        // Stopping a local preview must remain possible if the remote catalog is offline.
+        try { fallback.bundles = await inventory(api) } catch { /* retain the last known state */ }
+      } else {
         try {
           fallback = { ...(await snapshot(api, bundled)), items: bundled }
         } catch {

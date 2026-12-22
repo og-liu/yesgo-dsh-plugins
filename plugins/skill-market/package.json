@@ -1,6 +1,6 @@
 {
   "name": "@yesgo-dsh/skill-market",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publishConfig": { "access": "public" },
   "description": "YesGo 技能市场 · 查看数字员工和功能插件，管理开发副本与更新",
   "type": "module",
@@ -20,7 +20,10 @@
     "src/drafts.js",
     "dist/client.js",
     "cordis.patch.yml",
-    "locale"
+    "locale",
+    "src/preview.js",
+    "src/market.js",
+    "dist/preview"
   ],
   "engines": {
     "dsh": ">=0.3.0-rc.3 <0.4.0"
@@ -56,6 +59,10 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "fflate": "0.8.4"
+    "fflate": "0.8.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "dependencies": {
+    "esbuild-wasm": "0.28.2"
   }
 }

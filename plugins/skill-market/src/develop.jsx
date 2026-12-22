@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { Icon } from './icons.jsx'
-import { draft, fileChanges, safePath, sourceFiles } from './drafts.js'
+import { draft, exportDirectory, exportSuffix, fileChanges, releaseName, safePath, sourceFiles, validDirectory } from './drafts.js'
 
 export async function workspace(action, params = {}) {
   let response
@@ -35,9 +35,9 @@ export function saveCopy(copy, title) {
   return workspace('create', { name: copy.name, title, base: copy.base, fresh: copy.fresh, idea: copy.idea, files })
 }
 
-export async function exportCopy(copy, items) {
-  // Read at export time so edits made by an external editor or AI are included.
-  const { files, skipped, revision } = await workspace('export', { id: copy.id })
+export async function prepareExport(copy, items) {
+  // Confirm and download the same snapshot, even if the editor keeps working.
+  const { files, skipped, revision, exportDirectory: saved } = await workspace('export', { id: copy.id })
   const contents = Object.create(null)
   for (const [path, data] of Object.entries(files)) {
     if (!safePath(path)) throw Error('文件名不受支持，请检查副本文件夹。')
@@ -45,23 +45,35 @@ export async function exportCopy(copy, items) {
   }
   const pkg = JSON.parse(new TextDecoder().decode(contents['package.json']))
   const base = copy.base
-  const original = items.find((item) => item.name === copy.name)?.sources?.[base?.version]
+  const item = items.find((item) => item.name === copy.name)
+  const directory = exportDirectory(pkg, item, { ...copy, exportDirectory: saved || copy.exportDirectory })
+  const original = base && item?.sources?.[base.version]
   const changes = original && original.commit === base.commit ? await fileChanges(contents, original) : undefined
   const meta = {
     name: copy.name, version: pkg.version, base: base?.version, commit: base?.commit,
     ...(copy.fresh ? { kind: 'new', title: copy.title } : {}),
-    changes, exportedAt: new Date().toISOString(),
+    changes,
   }
-  const bundle = sourceFiles({ contents, base })
-  bundle['yesgo-delivery.json'] = strToU8(JSON.stringify(meta, null, 2))
+  return { contents, meta, directory, suffix: exportSuffix(pkg.version), revision, skipped }
+}
+
+export async function exportCopy(copy, info, directory) {
+  const { contents, meta, revision } = info
+  if (info.directory ? directory !== info.directory : !copy.fresh || !validDirectory(directory))
+    throw Error('请检查插件英文名。')
+  const filename = directory + info.suffix
+  const bundle = sourceFiles({ contents, base: copy.base })
+  const release = copy.fresh ? { releaseName: releaseName({ ...copy, exportDirectory: directory }) } : {}
+  bundle['yesgo-delivery.json'] = strToU8(JSON.stringify({ ...meta, ...release, directory, exportedAt: new Date().toISOString() }, null, 2))
+  if (!info.directory) await workspace('name', { id: copy.id, directory })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([zipSync(bundle, { level: 1 })], { type: 'application/zip' }))
-  link.download = copy.name.split('/')[1] + '-' + Date.now() + '.zip'
+  link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
   // A generated ZIP is not proof that the user kept the download.
   await workspace('exported', { id: copy.id, revision }).catch(() => {})
-  return skipped
+  return filename
 }
 
 export function Import({ onRead, report, items }) {

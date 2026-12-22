@@ -72,6 +72,8 @@ test('new and existing plugins have separate entry points and opening drafts', (
   assert.equal(editLabel({ sessionId: 'b' }), '继续编辑')
   const prompt = openingPrompt(fresh, '回访助手')
   assert.ok(prompt.includes(fresh.idea) && prompt.includes('回访助手') && prompt.includes('确认方案'))
+  assert.match(prompt, /英文名.*中文解释/)
+  assert.doesNotMatch(openingPrompt({}, '品牌配置'), /英文名/)
   assert.doesNotMatch(prompt, /修改「|升级版本/)
   assert.match(openingPrompt({ fresh: true }, '回访助手'), /想帮谁/)
   assert.match(openingPrompt({}, '品牌配置'), /修改「品牌配置」的副本/)

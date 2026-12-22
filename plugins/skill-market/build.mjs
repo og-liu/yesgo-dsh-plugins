@@ -55,3 +55,13 @@ window.__ModuleLoader__.load({ id: '${id}', factory(require) {
   },
   footer: { js: 'return plugin } })' },
 })
+
+// Offline browser imports for local previews. Never install dependencies from a draft.
+for (const [lib, entry] of [['fflate', 'esm/browser.js'], ['xlsx', 'xlsx.mjs']]) {
+  await build({
+    entryPoints: ['node_modules/' + lib + '/' + entry],
+    outfile: 'dist/preview/' + lib + '.js',
+    format: 'esm', minify: true, legalComments: 'inline',
+    banner: { js: '/*! ' + lib + '\n' + readFileSync('node_modules/' + lib + '/LICENSE', 'utf8') + '\n*/' },
+  })
+}

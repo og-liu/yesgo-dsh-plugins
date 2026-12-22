@@ -2,11 +2,23 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixtureCatalog } from './fixture.mjs'
-import { draft, fromRelease, hash, safePath, sourceFiles, starter } from '../src/drafts.js'
+import { draft, exportDirectory, exportSuffix, fromRelease, hash, safePath, sourceFiles, starter, validDirectory } from '../src/drafts.js'
 import { catalog, fetchCatalog } from '../src/market.js'
 
 const fixture = fixtureCatalog()
 const brand = catalog(fixture)[0]
+test('ZIP uses the repository directory and actual manifest version', () => {
+  const pkg = { name: '@yesgo-dsh/alias', version: '0.2.0', repository: { directory: 'plugins/customer-followup' } }
+  assert.equal(exportDirectory(pkg, { directory: 'brand' }) + exportSuffix(pkg.version), 'brand-v0.2.0.zip')
+  assert.equal(exportDirectory(pkg), 'customer-followup')
+  assert.equal(exportDirectory({ name: pkg.name }), 'alias')
+  assert.equal(exportDirectory({ name: '@yesgo-dsh/plugin-123-456', repository: { directory: 'plugins/plugin-123-456' } }), '')
+  assert.equal(exportSuffix('0.1.0-rc.1'), '-v0.1.0-rc.1.zip')
+  assert.throws(() => exportSuffix('1.2.3/../other'), /版本号/)
+  for (const value of ['../brand', '客户', 'A', '123', 'com1', 'plugin-23-45', 'x'.repeat(65)])
+    assert.equal(validDirectory(value), false)
+})
+
 // Keep historical test inputs independent of later edits in plugins/brand.
 const cached = {}
 function manifest(version) {

@@ -1,0 +1,91 @@
+.ym-preview-dock {
+  container: ym-preview / inline-size;
+  width: min(404px, 100% - 24px);
+  margin: 4px auto 12px;
+  color: var(--dsw-alias-label-secondary, #626d80);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ym-preview-dock section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px 12px 14px;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  border-radius: 18px;
+  border: 1px solid var(--dsw-alias-border-l2, #e2e6ee);
+  box-shadow: 0 4px 16px #172e570d, 0 1px 3px #172e5708;
+}
+.ym-preview-dock .ym-preview-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  color: var(--dsw-alias-link, #3068e9);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ym-preview-dock [data-icon="check"] { color: #11976a }
+.ym-preview-dock [data-icon="alert"] { color: #db5046 }
+.ym-preview-dock .ym-preview-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ym-preview-dock .ym-preview-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 2px;
+  line-height: 20px;
+}
+.ym-preview-dock strong {
+  color: var(--dsw-alias-label-primary, #192432);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ym-preview-dock .ym-preview-title span {
+  flex: none;
+  max-width: 45%;
+  font-variant-numeric: tabular-nums;
+}
+.ym-preview-dock button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  border-radius: 9px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.ym-preview-dock .ym-preview-update {
+  gap: 6px;
+  height: 34px;
+  min-width: 100px;
+  color: #fff;
+  background: #3068e9;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ym-preview-dock .ym-preview-close { width: 26px; height: 26px }
+.ym-preview-dock .ym-preview-close:hover { background: #8394af1a }
+.ym-preview-dock .ym-preview-update:hover { background: #2459d3 }
+.ym-preview-dock button:focus-visible { outline: 2px solid #3068e9; outline-offset: 2px }
+.ym-preview-dock button:disabled { opacity: .65; cursor: wait }
+@container ym-preview (width < 362px) {
+  .ym-preview-dock section {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 12px;
+  }
+  .ym-preview-dock .ym-preview-close { grid-area: 1 / 3 }
+  .ym-preview-dock .ym-preview-update { grid-column: 1 / -1 }
+}

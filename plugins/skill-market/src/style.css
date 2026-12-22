@@ -516,6 +516,18 @@
   margin-top: 2px;
   font-variant-numeric: tabular-nums;
 }
+.ym-root .ym-badges {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  margin-left: auto;
+  align-self: flex-start;
+  gap: 2px;
+}
+.ym-root .ym-badges small {
+  font-size: 12px;
+  color: var(--muted);
+}
 .ym-root .ym-state {
   flex: none;
   display: inline-flex;
@@ -541,6 +553,8 @@
   color: var(--success);
   background: color-mix(in srgb, #16b878 10%, var(--surface));
 }
+.ym-root .ym-state[data-status="预览中"],
+.ym-root .ym-state[data-status="正式版已上线"],
 .ym-root .ym-state[data-status="可更新"] {
   color: var(--action);
   background: var(--tint);
@@ -614,6 +628,50 @@
 @container ym-card (max-width: 202px) {
   .ym-root article .ym-actions button { font-size: 12px }
   .ym-root article .ym-actions .ym-details svg { display: none }
+}
+.ym-root article .ym-actions .ym-preview,
+.ym-root dialog .ym-copy-actions .ym-preview {
+  color: var(--action);
+  background: var(--tint);
+  border: 0;
+}
+.ym-root article .ym-actions[data-copy=true] {
+  --action-pad: 6px;
+  --primary-pad: 10px;
+  gap: 8px;
+  padding-top: 9px;
+}
+.ym-root article .ym-actions[data-copy=true] button {
+  gap: 4px;
+}
+/* Reserve the full stop label so starting a preview doesn't shift the other actions. */
+.ym-root article .ym-actions[data-copy=true] .ym-preview {
+  min-width: calc(4em + 2 * var(--primary-pad));
+  padding-inline: var(--primary-pad);
+}
+@container ym-card (max-width: 346px) {
+  .ym-root article .ym-actions[data-copy=true] {
+    --action-pad: 3px;
+    --primary-pad: 7px;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .ym-root article .ym-actions[data-copy=true] .ym-details { margin-right: 0 }
+  .ym-root article .ym-actions[data-copy=true] button:not(.ym-details) svg { display: none }
+}
+@container ym-card (max-width: 271px) {
+  .ym-root article .ym-actions[data-copy=true] svg { display: none }
+}
+@container ym-card (max-width: 252px) {
+  .ym-root article .ym-actions[data-copy=true] {
+    --action-pad: 2px;
+    --primary-pad: clamp(4px, 10cqi - 17.5px, 7px);
+    gap: 4px;
+  }
+  .ym-root article .ym-actions[data-copy=true] button { font-size: 12px }
+}
+@container ym-card (max-width: 212px) {
+  .ym-root article .ym-actions[data-copy=true] .ym-remove { display: none }
 }
 .ym-root .ym-icon,
 .ym-root .ym-empty > span {
@@ -709,6 +767,25 @@
   color: #d28a18;
   margin-top: 2px;
 }
+.ym-root dialog .ym-export-name small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ym-root dialog .ym-export-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  user-select: text;
+}
+.ym-root dialog .ym-export-file svg { flex: none; color: var(--blue) }
 .ym-root dialog button.ym-delete {
   background: #cb3535;
 }
@@ -723,6 +800,23 @@
 .ym-root dialog footer {
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+.ym-root dialog .ym-copy-actions {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  gap: clamp(3px, 2vw, 8px);
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.ym-root .ym-copy-actions .ym-remove {
+  margin-inline-end: auto;
+}
+@container (max-width: 351px) {
+  .ym-root .ym-copy-actions button {
+    font-size: 12px;
+    padding-inline: clamp(2px, 10cqi - 20px, 10px);
+  }
+  .ym-root .ym-copy-actions svg { display: none }
 }
 .ym-root dialog a {
   color: var(--blue);
@@ -826,6 +920,7 @@
 .ym-root .ym-version { display:flex; align-items:center; gap:12px; padding:9px 0; flex-wrap:wrap }
 .ym-version span { flex:1; overflow-wrap:anywhere }
 .ym-version small { font-variant-numeric:tabular-nums }
+.ym-root .ym-release small { display:block; margin-top:4px; color:var(--muted); font-size:12px }
 
 .ym-root .ym-toast {
   position: absolute;

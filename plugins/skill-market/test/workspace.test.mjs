@@ -110,7 +110,24 @@ test('only same-origin local JSON requests with the market header reach the work
   assert.equal(await request({}, undefined, 'delete', 'guest'), 403)
   assert.equal(await request({}, undefined, 'inspect'), 403)
   assert.equal(await request({}, undefined, 'inspect', 'owner'), 200)
-  assert.equal(calls, 2)
+  for (const action of ['previewPlan', 'previewApply', 'previewCard', 'updatePreview']) {
+    assert.equal(await request({}, undefined, action, 'guest'), 403)
+    assert.equal(await request({}, undefined, action, 'owner'), 200)
+  }
+  assert.equal(calls, 6)
+})
+
+test('confirmed export remembers the English directory without renaming the working copy', async t => {
+  const { profile, run, copy } = await setup(t)
+  const { id, name } = copy
+  const { revision } = await run('export', copy)
+  assert.equal((await run('list'))[0].exported, undefined)
+  await assert.rejects(run('exported', { id, revision, directory: '../escape' }))
+  await run('exported', { id, revision, directory: 'customer-followup' })
+  const [saved] = await workspace(profile)('list')
+  assert.equal(saved.exportDirectory, 'customer-followup')
+  assert.equal(saved.name, name)
+  assert.equal((await run('export', copy)).revision, revision)
 })
 
 test('a new draft stores the idea outside the ZIP and requires a private first version', async t => {

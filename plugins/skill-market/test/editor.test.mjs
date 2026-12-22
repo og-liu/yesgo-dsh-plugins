@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { workspace } from '../index.js'
+import { starter } from '../src/drafts.js'
 
 async function setup(t) {
   const profile = await mkdtemp(join(tmpdir(), 'market-editor-'))
@@ -64,8 +65,75 @@ async function setup(t) {
   const { sessionId } = await run('edit', copy)
   const agent = agents.get(sessionId)
   const tool = (name, input) => call(agent, name, input)
-  return { run, create, copy, ctx, agent, tool, profile, folders }
+  return { run, create, copy, ctx, agent, tool, profile, folders, call }
 }
+
+const options = [
+  { name: 'customer-followup', meaning: '客户回访' },
+  { name: 'followup-reminder', meaning: '回访提醒' },
+]
+async function newDraft(t, slug = 'plugin-123-456') {
+  const { run, ctx, call } = await setup(t)
+  const { contents, ...draft } = starter(slug, '回访助手', Uint8Array.of(1))
+  const files = Object.fromEntries(Object.entries(contents).map(([k, bytes]) => [k, Buffer.from(bytes).toString('base64')]))
+  const copy = await run('create', { ...draft, files })
+  const { sessionId } = await run('edit', copy)
+  const agent = ctx.agents.get(sessionId)
+  return { run, ctx, copy, agent, tool: (name, input) => call(agent, name, input) }
+}
+
+test('new drafts offer explained choices, support another set and retain only the chosen directory', async t => {
+  const { run, ctx, copy, tool } = await newDraft(t)
+  assert.equal((await tool('plugin_copy')).needsName, true)
+  const before = await run('export', copy)
+  let choice = 2
+  ctx.userQuestions.ask = ({ questions: [q] }) => {
+    assert.match(q.options[0].label, /推荐/)
+    assert.equal(q.options.at(-1).label, '换一组')
+    return { answers: [{ id: q.id, selected: [q.options[choice].label] }] }
+  }
+  assert.equal((await tool('plugin_name', { options })).suggestAgain, true)
+  assert.equal((await tool('plugin_copy')).needsName, true)
+  choice = 1
+  const result = await tool('plugin_name', { options: [
+    { name: 'client-care', meaning: '客户关怀' }, { name: 'client-checkin', meaning: '客户跟进' },
+  ] })
+  assert.equal(result.directory, 'client-checkin')
+  const saved = await run('export', copy)
+  assert.equal(saved.exportDirectory, result.directory)
+  assert.deepEqual(saved.files, before.files)
+  assert.equal((await tool('plugin_copy')).needsName, false)
+  await assert.rejects(run('exported', { id: copy.id, revision: saved.revision, directory: 'other' }))
+  ctx.userQuestions.ask = () => assert.fail('unexpected repeat')
+  assert.equal((await tool('plugin_name', { options })).directory, result.directory)
+})
+
+test('editing and explicitly named drafts never prompt for a name', async t => {
+  for (const [fixture, directory] of [[await setup(t), 'example'], [await newDraft(t, 'my-plugin'), 'my-plugin']]) {
+    fixture.ctx.userQuestions.ask = () => assert.fail('unexpected prompt')
+    const info = await fixture.tool('plugin_name', { options })
+    assert.equal(info.needsName, false)
+    assert.equal(info.directory, directory)
+  }
+})
+
+test('invalid choices, cancellation and changed session cannot set a draft name', async t => {
+  const { ctx, run, copy, agent, tool } = await newDraft(t)
+  let asks = 0
+  ctx.userQuestions.ask = () => { asks++; return { answers: [] } }
+  for (const name of ['../bad', 'plugin-12-34', options[0].name]) {
+    assert.equal((await tool('plugin_name', { options: [options[0], { name, meaning: '测试' }] })).ok, false)
+  }
+  assert.equal(asks, 0)
+  assert.equal((await tool('plugin_name', { options })).ok, false)
+  assert.equal(asks, 1)
+  ctx.userQuestions.ask = ({ questions: [q] }) => {
+    ctx.workspaceRegistry.archivedSessionIds.push(agent.id)
+    return { answers: [{ id: q.id, selected: [q.options[0].label] }] }
+  }
+  assert.equal((await tool('plugin_name', { options })).ok, false)
+  assert.equal((await run('export', copy)).exportDirectory, undefined)
+})
 
 test('same-name copies, confirmed version, metadata stays out of source files and exports', async t => {
   const { run, copy, create, agent, ctx, tool } = await setup(t)

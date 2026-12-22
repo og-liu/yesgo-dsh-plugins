@@ -1,4 +1,4 @@
-// Shared by the browser and the local DSH host. Never run or upload draft code.
+// Shared by the browser and the local DSH host. Creating and exporting never run or upload draft code.
 const ignore =
   /^(\.|node_modules$|coverage$|__MACOSX$|credentials?(?:\.|$)|secrets?(?:\.|$)|id_rsa|id_ed25519|__proto__$|constructor$|prototype$|yesgo-(base|delivery)\.json$)/i
 const fileType = /\.(?:[cm]?[jt]sx?|json|md|ya?ml|css|html|txt|svg|png|jpg|webp)$|^LICENSE$/i
@@ -229,4 +229,33 @@ export async function fileChanges(contents, source) {
 }
 export function sourceFiles(copy) {
   return { ...copy.contents, ...(copy.base ? { 'yesgo-base.json': json(copy.base) } : {}) }
+}
+
+// A generated draft ID stays internal, including when it occurs in repository.directory.
+export function validDirectory(value) {
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) &&
+    /[a-z]/.test(value) && !/^plugin-\d+-\d+$/.test(value) && !/^(con|prn|aux|nul|com\d|lpt\d)$/.test(value)
+}
+
+// A generated package ID stays fixed for the workspace, even after the author names the release.
+export function releaseName(copy) {
+  return copy.fresh && /^@yesgo-dsh\/plugin-\d+-\d+$/.test(copy.name) && validDirectory(copy.exportDirectory)
+    ? '@yesgo-dsh/' + copy.exportDirectory : copy.name
+}
+
+export function exportDirectory(pkg, item, copy) {
+  const slug = pkg.name.split('/')[1]
+  if (copy?.fresh) {
+    if (validDirectory(copy.exportDirectory)) return copy.exportDirectory
+    return validDirectory(slug) ? slug : ''
+  }
+  const path = pkg.repository?.directory
+  const directory = typeof path === 'string' && path.match(/^(?:plugins\/)?([^/]+)$/)?.[1]
+  return [item?.directory, directory, slug].find(validDirectory) || (copy ? slug : '')
+}
+
+export function exportSuffix(version) {
+  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version) || version.length > 80)
+    throw Error('请让开发兔检查副本的版本号后再导出。')
+  return '-v' + version + '.zip'
 }

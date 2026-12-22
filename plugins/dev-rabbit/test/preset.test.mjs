@@ -11,7 +11,7 @@ test('independent staff preset bundles its manual and only scoped editing tools'
   const patch = read(pkg.dsh.bundle.patch)
   assert.match(patch, /id: dev-rabbit\s+name: 开发兔/)
   assert.match(patch, /includeDefaultRoots: false/)
-  assert.match(patch, /allow: \[skill, ask_user_question, todo_write, plugin_copy, plugin_read, plugin_edit, plugin_version\]/)
+  assert.match(patch, /allow: \[skill, ask_user_question, todo_write, plugin_copy, plugin_read, plugin_edit, plugin_version, plugin_name\]/)
   assert.doesNotMatch(patch, /tool-fs|tool-bash|agent-instructions|default: true/)
   assert.match(read('skills/dev-rabbit/SKILL.md'), /name: dev-rabbit/)
 })

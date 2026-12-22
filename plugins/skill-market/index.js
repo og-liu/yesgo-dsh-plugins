@@ -5,15 +5,20 @@ import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { copyFolder, dedicated, deleteWithSession, sessionPlan } from './src/copy-session.js'
-import { safePath } from './src/drafts.js'
+import { previews as createPreviews } from './src/preview.js'
+import { exportDirectory, releaseName, safePath, validDirectory } from './src/drafts.js'
+import { stable } from './src/market.js'
 import { available, check, CopyError, editorTools, editSession, preset } from './src/editor.js'
 
 export const name = '@yesgo-dsh/skill-market'
-export const inject = ['profileContext', 'webServer', 'tools', 'agentPresets', 'agents',
+export const inject = ['pluginManager', 'profileContext', 'webServer', 'tools', 'agentPresets', 'agents',
   'sessions', 'sessionPersistence', 'sessionController', 'sessionQuery', 'workspaceRegistry', 'userQuestions']
 const maxBytes = 8 * 1024 * 1024
 const copyId = /^[a-z0-9][a-z0-9-]{0,63}-[a-f0-9]{32}$/
 const fromAgent = Symbol('editor')
+// One suggestion per live DSH session. Never persist a permission to run code.
+const previewEdits = new WeakMap()
+const stalePreview = '对话或预览已变化，请回到「我的插件」查看当前预览。'
 function checkSize(size, count) {
   check(size <= maxBytes && count <= 300, '每份副本最多 300 个文件、8 MB。')
 }
@@ -78,9 +83,32 @@ function revision(files) {
 // The host picks all locations. Neither paths nor commands come from the browser.
 export function workspace(profileDir, openFolder = reveal, trash = trashFolder, ctx) {
   const root = join(profileDir, 'yesgo-market-copies')
-  const previews = new Map()
+  const previewService = createPreviews(profileDir, ctx, snapshot, lookup, rememberOfficial)
+  // The last registry version belongs to the package, not to one editable copy.
+  const versionPath = copy => join(root, '.official-' + releaseName(copy).split('/')[1])
+  async function rememberOfficial(copy, version) {
+    const path = versionPath(copy)
+    if (!version) {
+      if (!copy.base) return
+      // Distinguish a first preview without an install from older previews with no record.
+      try { await writeFile(path, '', { flag: 'wx', mode: 0o600 }) }
+      catch (error) { if (error.code !== 'EEXIST') throw error }
+      return
+    }
+    const temp = path + '.' + randomUUID()
+    await writeFile(temp, version, { flag: 'wx', mode: 0o600 })
+    await rename(temp, path)
+  }
+  const deletionPlans = new Map()
   const pending = new Set()
   const agentQueues = new Map()
+  ctx?.on?.('session/event', (session, event) => {
+    if (event.type !== 'turn/end') return
+    const edit = previewEdits.get(session)
+    if (!edit || edit.ready) return
+    if (event.data.reason.kind === 'completed') edit.ready = true
+    else previewEdits.delete(session)
+  })
   async function lookup(id) {
     check(typeof id === 'string' && copyId.test(id))
     const record = JSON.parse(await read(join(root, id + '.json'), 4096))
@@ -149,6 +177,7 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     return { files, skipped, revision: revision(files) }
   }
   async function deletionInfo(copy) {
+    await previewService.checkDelete(copy)
     const stat = await lstat(copy.path).catch(missingOk)
     if (!stat) return { state: 'missing', revision: 'missing' }
     check(stat.isDirectory(), '副本目录已被替换，无法删除。')
@@ -176,7 +205,7 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     return cwd
   }
 
-  async function operate(copy, { exec, action, input }) {
+  async function operate(copy, { exec, action, input }, save) {
     const { agent, signal } = exec
     const cwd = await editable(copy)
     await available(ctx)
@@ -193,9 +222,17 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     const pkg = manifest(Buffer.from(files['package.json'] || '', 'base64'), copy.name)
     const base = copy.base?.version
     const needsVersion = !!base && pkg.version === base
-    if (action === 'plugin_copy') {
-      return { title: copy.title || copy.name, name: copy.name, ...(base ? { base } : {}), version: pkg.version,
-        fresh: !!copy.fresh, needsVersion, files: Object.keys(files).sort() }
+    if (action === 'plugin_copy' || action === 'plugin_name') {
+      const directory = exportDirectory(pkg, undefined, copy)
+      const needsName = !!copy.fresh && !directory
+      if (action === 'plugin_copy') {
+        return { title: copy.title || copy.name, name: copy.name, ...(base ? { base } : {}), version: pkg.version,
+          fresh: !!copy.fresh, needsName, directory, needsVersion, files: Object.keys(files).sort() }
+      }
+      check(needsName && validDirectory(input.directory), '英文名已确定，请重新读取副本并沿用原名。')
+      verify()
+      await save({ exportDirectory: input.directory })
+      return { directory: input.directory, needsName: false }
     }
     const versioning = action === 'plugin_version'
     const path = versioning ? 'package.json' : input.path
@@ -256,7 +293,41 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
         await unlink(temp).catch(missingOk)
       }
     }
+    if (!versioning && before !== after) {
+      // A failed preview lookup must never turn a completed file write into a failed edit.
+      previewEdits.delete(agent.session)
+      const state = await previewService.active(copy).catch(() => null)
+      if (state) {
+        files[path] = Buffer.from(after).toString('base64')
+        previewEdits.set(agent.session, { id: copy.id, state, revision: revision(files),
+          version: pkg.version, token: randomUUID(), ready: false })
+      }
+    }
     return { path, version: versioning ? input.version : pkg.version }
+  }
+  async function conversationPreview(action, { sessionId, token }) {
+    const agent = typeof sessionId === 'string' && ctx?.agents?.get(sessionId)
+    const edit = agent && previewEdits.get(agent.session)
+    const ready = () => edit?.ready && agent.status === 'idle' && ctx.agents.get(sessionId) === agent &&
+      previewEdits.get(agent.session) === edit && !ctx.workspaceRegistry.archivedSessionIds.includes(sessionId) &&
+      ctx.agentPresets.presetForSession(agent.session) === preset && ctx.agentPresets.composedPreset(agent.ctx) === preset
+    if (!ready() && action === 'previewCard') return null
+    check(ready() && (action === 'previewCard' || token === edit.token), stalePreview)
+    const copy = await lookup(edit.id)
+    check(copy.sessionId === sessionId && agent.session.header.cwd === await editable(copy), stalePreview)
+    if (action === 'previewCard') {
+      if (edit.state !== await previewService.active(copy) || !ready()) return null
+      return { title: copy.title || copy.name, version: edit.version, token: edit.token }
+    }
+    check(!pending.has(copy.id), '正在处理这份副本，请稍后重试。')
+    pending.add(copy.id)
+    try {
+      const result = await previewService.update(copy, edit, ready)
+      previewEdits.delete(agent.session)
+      return result
+    } finally {
+      pending.delete(copy.id)
+    }
   }
   async function handle(action, params) {
     await mkdir(root, { recursive: true, mode: 0o700 })
@@ -267,6 +338,12 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
         if (!file.endsWith('.json') || !copyId.test(file.slice(0, -5))) continue
         const entry = await lookup(file.slice(0, -5)).catch(missingOk)
         if (!entry) continue
+        try {
+          const version = (await read(versionPath(entry), 64)).toString()
+          entry.lastOfficial = stable.test(version) ? version : null
+        } catch (error) {
+          if (error.code !== 'ENOENT') entry.lastOfficial = null
+        }
         try {
           await directory(entry.path)
           entry.version = manifest(await read(join(entry.path, 'package.json'), maxBytes), entry.name).version
@@ -279,6 +356,8 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     const copy = await lookup(params.id)
     const registration = join(root, copy.id + '.json')
     async function save(fields) {
+      if (fields.exportDirectory && !copy.exportDirectory)
+        await previewService.checkName({ ...copy, exportDirectory: fields.exportDirectory })
       const { path, ...record } = copy
       const temp = registration + '.' + randomUUID()
       const data = JSON.stringify({ ...record, ...fields })
@@ -286,7 +365,9 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
       await writeFile(temp, data, { flag: 'wx', mode: 0o600 })
       await rename(temp, registration)
     }
-    if (action === fromAgent) return operate(copy, params)
+    if (action === 'previewPlan') return previewService.plan(copy, params)
+    if (action === 'previewApply') return previewService.apply(copy, params)
+    if (action === fromAgent) return operate(copy, params, save)
     if (action === 'edit') {
       const cwd = await editable(copy)
       let result
@@ -305,24 +386,29 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     if (action === 'export') {
       const result = await snapshot(copy)
       manifest(Buffer.from(result.files['package.json'] || '', 'base64'), copy.name)
-      return result
+      return { ...result, ...(copy.exportDirectory && { exportDirectory: copy.exportDirectory }) }
     }
-    if (action === 'exported') {
-      check(typeof params.revision === 'string' && /^[a-f0-9]{64}$/.test(params.revision))
-      await save({ exported: params.revision })
+    if (action === 'name' || action === 'exported') {
+      if (action === 'exported') check(typeof params.revision === 'string' && /^[a-f0-9]{64}$/.test(params.revision))
+      if (action === 'name' || params.directory !== undefined) {
+        check(copy.fresh && validDirectory(params.directory), '请检查插件英文名。')
+        check(!copy.exportDirectory || copy.exportDirectory === params.directory, '英文名已确定，请沿用原名。')
+      }
+      await save({ ...(action === 'exported' && { exported: params.revision }),
+        ...(params.directory && { exportDirectory: params.directory }) })
       return true
     }
     if (action === 'inspect' || action === 'delete') {
-      const preview = previews.get(copy.id)
-      previews.delete(copy.id)
+      const preview = deletionPlans.get(copy.id)
+      deletionPlans.delete(copy.id)
       const info = await deletionInfo(copy)
       const cwd = join(await realpath(root), copy.id)
       const plan = await sessionPlan(ctx, copy, cwd)
       const signature = JSON.stringify([copy.sessionId, copy.workspaceId, info, plan])
       if (action === 'inspect') {
         const confirmation = randomUUID()
-        if (previews.size >= 128) previews.delete(previews.keys().next().value)
-        previews.set(copy.id, { confirmation, signature, until: Date.now() + 120000 })
+        if (deletionPlans.size >= 128) deletionPlans.delete(deletionPlans.keys().next().value)
+        deletionPlans.set(copy.id, { confirmation, signature, until: Date.now() + 120000 })
         return { ...info, confirmation, removeSession: !!plan.log, removeFolder: plan.removeFolder,
           retained: plan.reason, trash: process.platform === 'darwin' ? '废纸篓' : '回收站' }
       }
@@ -358,6 +444,7 @@ export function workspace(profileDir, openFolder = reveal, trash = trashFolder, 
     throw new CopyError('未知操作')
   }
   const run = async (action, params = {}) => {
+    if (action === 'previewCard' || action === 'updatePreview') return conversationPreview(action, params)
     // A second tab must not recreate the registration after deletion.
     if (['create', 'list', 'open'].includes(action)) return handle(action, params)
     check(!pending.has(params.id), '正在处理这份副本，请稍后重试。')
@@ -410,7 +497,8 @@ export function route(call) {
           chunks.push(chunk)
         }
         const { action, params } = JSON.parse(Buffer.concat(chunks).toString())
-        if (['inspect', 'delete'].includes(action) && peer?.principal?.kind !== 'owner')
+        if (['inspect', 'delete', 'previewPlan', 'previewApply', 'previewCard', 'updatePreview'].includes(action) &&
+          peer?.principal?.kind !== 'owner')
           return reply(403, { error: '请使用本机 DSH 所有者账号操作。' })
         reply(200, { result: await call(action, params) })
       } catch (e) {
