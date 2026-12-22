@@ -41,11 +41,12 @@
       "category": "插件开发",
       "description": "把你的想法做成新插件，或修改已有插件的副本。先聊方案，做好后导出交给负责人审核。",
       "order": 12,
-      "version": "0.2.0",
+      "version": "0.3.0",
       "history": [
         "0.1.0",
         "0.1.1",
-        "0.2.0"
+        "0.2.0",
+        "0.3.0"
       ],
       "directory": "dev-rabbit",
       "conflicts": [],
@@ -97,9 +98,25 @@
             "test/probe.mjs": "6c088702020467da16dc1a42a67dcbebdf63b21d929bc755910996c8aa1df3e8",
             "test/verify-web.mjs": "30ace2a1a77c754b6163b523fcdab39366491285f1ae8b676820601f669d23cb"
           }
+        },
+        "0.3.0": {
+          "commit": "8d78ae5d8efacc553d9462932897ce596d6ec72f",
+          "files": {
+            "README.md": "cb1a6dc2b9c7fe915b54de8012358ec0e163ff97a9db75b40d467db456fae05d",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "cordis.patch.yml": "6aff56bff53542851751b87088bc5e5818daa2d998fb9f2217610ed8f3ff3fe8",
+            "docs/DETAIL.md": "643f4dead5080113c823e3dad260351a73b2a440f61becb26903dd52d3e0475d",
+            "locale/en.json": "84fe417dd2a0f3cad0f2255a49abd81b91e12353b9e08fb4063df53712537122",
+            "locale/zh.json": "6996271883cc2c8e3e26fa1851e4ec924d21638bca428994d423471f9bdda920",
+            "package.json": "45e637c17844d42595e96fa361abddb74e5614598fe93786c53263642126a452",
+            "skills/dev-rabbit/SKILL.md": "e46f71fc6e3d334005739ce01446c1fd4ee610917619a9584953c666e7c517e7",
+            "test/preset.test.mjs": "4f348b9496c1e7216ffc55fa24d6cecaeabc78254c86c12de454ef42199ad011",
+            "test/probe.mjs": "2e3b2a16d32a99edbc268260d2ad8abc2ed26e52e1918164b7dcd1a502016bf8",
+            "test/verify-web.mjs": "30ace2a1a77c754b6163b523fcdab39366491285f1ae8b676820601f669d23cb"
+          }
         }
       },
-      "commit": "6ce13e322baa5b442f3573fa03a584a748092b77"
+      "commit": "8d78ae5d8efacc553d9462932897ce596d6ec72f"
     },
     {
       "name": "@yesgo-dsh/alliance-purchase",
