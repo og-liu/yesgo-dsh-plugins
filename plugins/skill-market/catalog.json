@@ -125,11 +125,12 @@
       "category": "采购",
       "description": "导入清单、比较盟友报价、分供应商结算和查询采购历史。",
       "order": 100,
-      "version": "0.1.2",
+      "version": "0.1.3",
       "history": [
         "0.1.0",
         "0.1.1",
-        "0.1.2"
+        "0.1.2",
+        "0.1.3"
       ],
       "directory": "alliance-purchase",
       "conflicts": [],
@@ -222,9 +223,42 @@
             "test/orders.test.mjs": "82d0834946443f19fce8f1988242a6e9d10d6c53111cc5162fc0cebcde54acba",
             "test/quotes.test.mjs": "1a9daa0060ea74ccc377267df1ca553c6803d132bbc1bf16f0101dcd0ea8c59d"
           }
+        },
+        "0.1.3": {
+          "commit": "f761ae3c60727eb2e53ec4bd169ab4604a89a08f",
+          "files": {
+            "README.md": "08ce4a12d40f3629442ccaa0d5264b8ad10e7d8bf2d59ae27f498c6a6e249fec",
+            "assets/default-logo.png": "572c47872b05b982d30cf7db4a83c4fe5c23f9ee8949fa5011f9f6cc1e380950",
+            "build.mjs": "8421574c8e31e0c5552ec9688f36fbe2542512b1e6add6377282811cd20d569b",
+            "cordis.patch.yml": "db8bfd9435d96bd099a3cc4d6774b764047977f97c97e4a8d62025f52c1e8a01",
+            "host/service.js": "940803ee373ab965394455a22fa73d7089398cc0aa8e794ed9dc4ee30fbaea1b",
+            "host/transfer.js": "a588725d62c9c941c5752445e1b498e1b785e2e0f00dbfb1f430b2496cb74d38",
+            "index.js": "deef2d92434e37d0db699970182f1014660568feb3d1a3d0ba3de683c3e4ef9d",
+            "locale/en.json": "21a838f656b7ef4a2d47520f79caab9d02e77176030b3ff1e53d8ce7655091b8",
+            "locale/zh.json": "ef10372eab4c36fa41c8a0d41868816f1a6aa27c9c9d501826f6beb22f70c76e",
+            "package-lock.json": "30a9949310820464b9053cc8af087fc821b08893f51e04cc6fc9f079a350d6d1",
+            "package.json": "399996a07f8a6f4512494e91be3ab2b020907dfb65dfbc9e9878b5888615db01",
+            "shared/domain.js": "46e249acbd3e4f1fa7f663f3ab25d074488041174ea5e760c6680ac83339d72b",
+            "shared/sheet.js": "1d82154842cba1258d12ede6d28da45e6ab53cf865b51ca93613dd022768b4f9",
+            "src/app.jsx": "ccf464fc72bd28d6b7f37a06cf3b428a62f96a4c55004fbd713163ded93b96be",
+            "src/files.js": "668f396af8a6cb51fcc84b012d0fe1d84dc641fd38e67455e83bd137219023db",
+            "src/model.js": "5fd96361575d4305687b6abd0007ded68dbb92ea52d320e3c15cddf99b0a0b6c",
+            "src/orders.css": "e07f07078cf78660b071e26db66b406453e04de918ed0e8996a628d745291f0a",
+            "src/orders.jsx": "01bf079e3be354b3caee9de40b7e058e601e705203cb4052a4ab0e6cae3c3a3a",
+            "src/quotes.css": "c1839d4f1f38ff29afa7b8d90ac9b08fd09f236a1bab68a9ad7eedad389c1361",
+            "src/quotes.jsx": "fadaca7dc0e7fe22d3c349b69c9a7bf080460ec562e95c834ba4206dd829b4d3",
+            "src/regions.json": "54d1f7cea4dcbba62eaa58dae2a1dc4f0e107a788c0b0db201a6a1ba642fa12e",
+            "src/style.css": "e68ab804a478813ff59d2b139195eb23f213bda6815f8df795d5f0e725de3029",
+            "src/ui.jsx": "d2f653eb3d3791a6e0e814eaf8401213abf7a960f576dd66a13706581d686329",
+            "test/connection.test.mjs": "fffcc9fa22b5f0acf39d030dd31c8fdc51e8097c7dd9136ad6a5d496c79b5905",
+            "test/fixtures.mjs": "bf7aea9c9618dae46e8534bc5ba5f68d8febf9adebd5b886ef1dbf4ad581c568",
+            "test/orders.test.mjs": "059f7629f09585b98fcab6c651436195fc736dba3beb3cddda3e0e4f6ed1edac",
+            "test/quotes.test.mjs": "d4a7b8830051ec67b30d79b7e56f31c32ce0c73e77039274015197e9f7dbd9da",
+            "test/sheet.test.mjs": "35d6aa30d49b2bbfd48f6fe7bf613cd749d19d44ac0225907903e01c190a2aaf"
+          }
         }
       },
-      "commit": "0153fdd3080181fcdb183e1d274e0439745b7425"
+      "commit": "f761ae3c60727eb2e53ec4bd169ab4604a89a08f"
     },
     {
       "name": "@yesgo-dsh/brand",
