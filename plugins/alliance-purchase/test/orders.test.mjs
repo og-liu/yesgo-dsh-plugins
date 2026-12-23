@@ -99,6 +99,26 @@ test('正式接口从清单询价到分供应商结算、编辑地址、创建�
   assert.equal(s().history.total, 0)
   await assert.rejects(m.call('reset'), /无法识别/)
 })
+test('恢复连接时重新检查购物车和待核实订单，不能借刷新跳过限制', async () => {
+  const { connect, state, sent } = live({
+    submit: () => {
+      throw new Error('timeout')
+    },
+  })
+  const { call, connection } = await connect()
+  const input = await order(call)
+  const { pending } = await call('submit', input)
+  state.cart[1000] = 7
+  const result = await call('resume')
+  assert.equal(result.session, connection.session)
+  assert.equal(result.write, true)
+  assert.equal(result.remove, false)
+  assert.deepEqual(result.pending, pending)
+  assert.equal(result.cart[0].goods[0].quantity, 7)
+  assert.ok(!JSON.stringify(result).includes('dummy-secret'))
+  await assert.rejects(call('submit', { ...input, requestId: randomUUID() }), /待核实/)
+  assert.equal(sent.filter((r) => r.method === 'POST').length, 1)
+})
 test('真实连接默认只读，断开后会话失效，清空清单和历史', async () => {
   const { connect, sent, store } = live({ writeOrigin: '' })
   const { service } = await connect()

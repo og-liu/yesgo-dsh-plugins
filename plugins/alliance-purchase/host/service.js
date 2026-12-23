@@ -74,7 +74,7 @@ export function createService({ load, save, transport, writeOrigin = '', deleteO
     // Keep the previous connection intact if authentication or validation failed.
     sessions.delete(previous)
     if (sessions.size >= 32) sessions.delete(sessions.keys().next().value)
-    sessions.set(session, { api, write, remove, account })
+    sessions.set(session, { api, write, remove, account, url: target.href })
     return { session, write, remove, mode: 'live', url: target.href, cart, pending }
   }
   async function execute(action, p) {
@@ -98,6 +98,19 @@ export function createService({ load, save, transport, writeOrigin = '', deleteO
       if (action === 'delete') check(s.remove, '未开启真实采购单删除')
     }
     switch (action) {
+      case 'resume': {
+        const groups = await cart()
+        check(getSession(p.session) === s, '连接已变更，请重新连接')
+        return {
+          session: p.session,
+          mode: 'live',
+          url: s.url,
+          write: s.write,
+          remove: s.remove,
+          cart: groups,
+          pending: load(journal)?.pending ?? null,
+        }
+      }
       case 'info':
         return {
           mode: 'live',

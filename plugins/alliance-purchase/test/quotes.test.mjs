@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   addPlan,
+  quoteAmount,
+  cartIssue,
   allowedPay,
   fen,
   markAmbiguous,
@@ -23,6 +25,21 @@ const offers = simulate(fixture(), 'GET', 'alliance-goods', {
 }).list
 const p = offers[0]
 
+test('未匹配明细按原表顺序显示，删除行再刷新时与商品对应，换清单后重置', async () => {
+  const m = createModel(async (_, { lines }) => lines.map((line, i) => planRow(line, [], i)))
+  const lines = [{ product_name: '甲', quantity: 2 }, { product_name: '乙', quantity: 1 }]
+  const sheet = { columns: ['采购数量', '商品名'], rows: [['2', '甲'], ['', '乙']] }
+  await m.query(lines, '采购清单.xlsx', false, undefined, sheet)
+  m.patch({ rows: m.get().rows.slice(1) })
+  await m.query(lines.slice(1), '采购清单.xlsx', true)
+  assert.deepEqual(m.get().sourceSheet, { columns: sheet.columns, rows: [['', '乙']] })
+  await m.query(lines, '手写采购清单', true, [{ index: 0 }, {}])
+  assert.equal(m.get().sourceSheet, null)
+  await m.query(lines, '采购清单.xlsx', false, undefined, sheet)
+  await m.query(lines.slice(1), '另一个文件')
+  assert.equal(m.get().sourceSheet, null)
+})
+
 test('刷新保留已选货源，价格变化要求重新核对，新导入恢复默认', async () => {
   let changed = false
   const m = createModel(async (_action, { lines }) => [
@@ -37,6 +54,61 @@ test('刷新保留已选货源，价格变化要求重新核对，新导入恢�
   assert.equal(m.get().rows[0].choice, -1)
   await m.query([first], '另一个文件')
   assert.equal(m.get().rows[0].choice, 0)
+})
+test('变价后反复刷新、暂时没货或恢复原价，都要等用户重新选择', async () => {
+  let current = offers
+  const m = createModel(async (_action, { lines }) => [planRow(lines[0], current, 0)])
+  await m.query([first], '清单')
+  m.revise(0, { choice: 1 })
+  const row = () => m.get().rows[0]
+  const original = row().offers[1]
+  for (const list of [offers.map((o) => ({ ...o, price: 88 })), offers.slice(0, 1), [], offers]) {
+    current = list
+    await m.query([first], '清单', true)
+    assert.equal(row().choice, -1)
+    assert.equal(row().previousOffer.supplier_id, original.supplier_id)
+    assert.throws(() => addPlan([row()]), /确认货源/)
+  }
+  m.revise(0, { choice: 0 })
+  await m.query([first], '清单', true)
+  assert.equal(row().choice, 0)
+  assert.equal(row().previousOffer, undefined)
+})
+test('编辑清单删行后沿用对应货源，改数量不解除核对，改商品时重新匹配', async () => {
+  let batchChange = false
+  const m = createModel(async (_, { lines }) =>
+    lines.map((line, i) =>
+      planRow(line, batchChange ? offers.map((p) => ({ ...p, batch_code: 'NEW' })) : offers, i),
+    ),
+  )
+  await m.query([first, first], '清单')
+  m.revise(1, { choice: 1 })
+  await m.query([{ ...first, quantity: 8 }], '清单', true, [{ index: 1 }])
+  assert.equal(m.get().rows[0].choice, 1)
+  batchChange = true
+  await m.query([first], '清单', true)
+  assert.equal(m.get().rows[0].choice, -1)
+  await m.query([{ ...first, quantity: 9 }], '清单', true, [{ index: 0 }])
+  assert.equal(m.get().rows[0].choice, -1)
+  await m.query([{ ...first, norms: '10g × 6袋' }], '清单', true, [{ index: 0 }])
+  assert.equal(m.get().rows[0].choice, 0)
+  assert.equal(m.get().rows[0].previousOffer, undefined)
+})
+test('预计货款按实际加购数量计算。购物车中库存不足、过期或供应商不符均阻止结算', () => {
+  const offer = { ...p, price: '8.50', stock: 6, quantity: 10 }
+  const row = planRow({ ...first, quantity: 10 }, [offer], 0)
+  assert.equal(quoteAmount(row).amount, 5100)
+  assert.equal(quoteAmount(row).quantity, addPlan([row])[0].quantity)
+  const group = { supplier_id: p.supplier_id, shipping_plan: { freight: 0 } }
+  for (const [goods, reason] of [
+    [offer, /仅剩 6/],
+    [{ ...offer, expiry_date: '2000-01-01' }, /已过期/],
+    [{ ...offer, supplier_id: 999 }, /供应商/],
+  ]) {
+    assert.match(cartIssue(goods, group.supplier_id), reason)
+    assert.throws(() => snapshot({ ...group, goods: [goods] }, [p.cloud_product_id]), reason)
+  }
+  assert.equal(cartIssue({ ...offer, stock: undefined }, group.supplier_id), '')
 })
 test('购物车出现同一商品编号的多种来源时禁止含糊操作', () => {
   assert.throws(

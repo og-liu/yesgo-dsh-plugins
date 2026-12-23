@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { columns, csv, toLines } from '../shared/sheet.js'
+import { csv, parseSheet, templateRows } from '../shared/sheet.js'
 import { check, PurchaseError } from '../shared/domain.js'
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -16,23 +16,19 @@ const link = (type, target) =>
       '"/></Relationships>',
   )
 export function workbook() {
-  const rows = [columns]
-  const data = rows
+  const data = templateRows
     .map(
       (row, i) =>
         '<row r="' +
         (i + 1) +
         '">' +
         row
-          .map(
-            (v, j) =>
-              '<c r="' +
-              String.fromCharCode(65 + j) +
-              (i + 1) +
-              '" t="inlineStr"><is><t>' +
-              String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') +
-              '</t></is></c>',
-          )
+          .map((v, j) => {
+            const ref = String.fromCharCode(65 + j) + (i + 1)
+            if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`
+            const text = v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+            return `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`
+          })
           .join('') +
         '</row>',
     )
@@ -66,10 +62,18 @@ export function download() {
     }),
   )
   const a = document.createElement('a')
-  a.href = url
-  a.download = '联盟采购-采购清单模板.xlsx'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  try {
+    a.href = url
+    a.download = '联盟采购-采购清单模板.xlsx'
+    a.hidden = true
+    document.body.appendChild(a)
+    a.click()
+  } catch {
+    throw new PurchaseError('模板下载失败，请检查浏览器下载设置后重试')
+  } finally {
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
 }
 function doc(bytes) {
   const text = strFromU8(bytes)
@@ -100,27 +104,37 @@ export function sheet(bytes) {
   const strings = zip['xl/sharedStrings.xml']
     ? find(doc(zip['xl/sharedStrings.xml']), 'si').map(joinText)
     : []
-  return find(doc(zip[sheetName]), 'row').map((row) => {
+  const rows = find(doc(zip[sheetName]), 'row')
+  check(rows.length <= 3000, '清单行数过多，请拆分文件')
+  return rows.map((row) => {
     const cells = []
     for (const cell of find(row, 'c')) {
-      const ref = cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0]
+      const ref = cell.getAttribute('r')?.toUpperCase().match(/^[A-Z]+/)?.[0]
       const index = ref ? [...ref].reduce((n, c) => 26 * n + c.charCodeAt(0) - 64, 0) - 1 : cells.length
       const type = cell.getAttribute('t')
-      if (index >= 256) continue
-      const v = find(cell, 'v')[0]?.textContent ?? ''
+      const v = find(cell, 'v')[0]?.textContent?.trim() ?? ''
       check(!find(cell, 'f').length && type !== 'e', '清单含公式或错误，请先粘贴为值')
-      cells[index] = type === 's' ? strings[Number(v)] : type === 'inlineStr' ? joinText(cell) : v
+      let value = type === 'inlineStr' ? joinText(cell) : v
+      // Empty shared-string cells have no index. Number('') would copy the first string into them.
+      if (type === 's' && v) {
+        check(/^\d+$/.test(v) && Number(v) < strings.length, '工作表文字缺失，请重新另存为 XLSX 或 CSV')
+        value = strings[Number(v)]
+      }
+      if (index >= 256 && !value) continue
+      check(index < 256, '清单列数超过 256，请使用模板')
+      check(!(index in cells), '工作表中有重复单元格，请重新另存为 XLSX 或 CSV')
+      cells[index] = value
     }
     return cells
   })
 }
-export async function readFile(file) {
+export async function readSheet(file) {
   check(file && /\.(xlsx|csv)$/i.test(file.name), '请选择 XLSX 或 CSV 文件，旧版 XLS 请先另存')
   check(file.size <= 12 * 1024 * 1024, '请选择不超过 12 MB 的清单')
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (/\.xlsx$/i.test(file.name)) {
     try {
-      return toLines(sheet(bytes))
+      return parseSheet(sheet(bytes))
     } catch (e) {
       if (e instanceof PurchaseError) throw e
       throw new Error('无法解析 Excel，请另存为 XLSX 或 CSV')
@@ -132,5 +146,8 @@ export async function readFile(file) {
   } catch {
     text = new TextDecoder('gbk').decode(bytes)
   }
-  return toLines(csv(text))
+  return parseSheet(csv(text))
+}
+export async function readFile(file) {
+  return (await readSheet(file)).lines
 }

@@ -9,11 +9,32 @@ import {
   lineKey,
   unavailable,
   fen,
+  expiry,
 } from '../shared/domain.js'
 export const blankFilter = () => ({ period: '30', keyword: '', order_status: '', ...dates(30), page: 1 })
 export const cartKey = (group, item) => group.supplier_id + ':' + item.cloud_product_id
 export const picked = (group, keys) => group.goods.filter((x) => keys.includes(cartKey(group, x)))
 export const checked = (arr, id) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
+const sessionKey = 'yesgo.alliance-purchase.session'
+
+// Retain only the previous quote needed to explain why a fresh choice is required.
+function keepChoice(row, old) {
+  if (!old || productKey(old.line) !== productKey(row.line)) return
+  const chosen = old.offers[old.choice]
+  if (!chosen && !old.previousOffer) return
+  const previous = chosen ?? old.previousOffer
+  // A pending review survives further refreshes, even if the old price returns.
+  row.choice = chosen
+    ? row.offers.findIndex(
+        (p) =>
+          !unavailable(p) &&
+          lineKey(p) === lineKey(previous) &&
+          productKey(p) === productKey(previous) &&
+          fen(p.price) === fen(previous.price),
+      )
+    : -1
+  if (row.choice === -1) row.previousOffer = previous
+}
 export async function rpc(action, params) {
   let data
   try {
@@ -43,6 +64,7 @@ function initial(connection = { mode: 'disconnected', session: null, write: fals
     modal: null,
     info: {},
     rows: [],
+    sourceSheet: null,
     selection: [],
     search: '',
     filter: 'all',
@@ -61,10 +83,28 @@ function initial(connection = { mode: 'disconnected', session: null, write: fals
 }
 // The model lives for one DSH module. Navigating away does not refetch the
 // list or discard in-flight results. Account changes replace the entire model.
-export function createModel(request = rpc) {
+export function createModel(request = rpc, storage) {
   let s = initial(),
     timer
   const listeners = new Set()
+  function remember(id) {
+    if (!storage) return false
+    try {
+      if (id) storage.setItem(sessionKey, id)
+      else storage.removeItem(sessionKey)
+      return true
+    } catch {
+      return false
+    }
+  }
+  function setRetention(retain) {
+    if (!s.connection.session) return
+    if (!remember(retain ? s.connection.session : null)) {
+      fail('无法更改浏览器存储，请断开连接后重新配置。')
+      return
+    }
+    patch({ connection: { ...s.connection, retained: retain }, error: '' })
+  }
   function patch(change) {
     s = { ...s, ...change }
     for (const fn of listeners) fn()
@@ -83,8 +123,10 @@ export function createModel(request = rpc) {
       if (session !== s.connection.session) throw Error('连接已更换，请重新查询')
       return result
     } catch (e) {
-      if (action !== 'connect' && session === s.connection.session && e instanceof SessionError)
+      if (action !== 'connect' && session === s.connection.session && e instanceof SessionError) {
+        remember(null)
         patch(initial())
+      }
       throw e
     }
   }
@@ -100,30 +142,33 @@ export function createModel(request = rpc) {
     }
   }
   function open(modal) {
-    patch({ modal, error: '' })
+    // Closing setup takes the user back to the same unsent manual entry.
+    if (!modal && s.modal?.type === 'config') modal = s.modal.resumeModal ?? null
+    patch({ modal, error: '', notice: '' })
   }
-  async function query(lines, title, refresh = false) {
+  function requireConnection(resumeModal = null) {
+    if (s.connection.mode === 'live') return true
+    open({ type: 'config', required: true, resumeModal })
+    return false
+  }
+  async function query(lines, title, refresh = false, sources, sourceSheet = null) {
     const previous = s.rows
     const rows = await call('quote', { lines })
-    // Never silently replace a chosen supplier, batch or unit price on refresh.
-    // New imports have their own demand lines and must ignore the previous list.
-    if (refresh)
-      for (const [i, row] of rows.entries()) {
-        const old = previous[i]
-        const chosen = old?.offers[old.choice]
-        if (chosen)
-          row.choice = row.offers.findIndex(
-            (p) =>
-              !unavailable(p) &&
-              lineKey(p) === lineKey(chosen) &&
-              productKey(p) === productKey(chosen) &&
-              fen(p.price) === fen(chosen.price),
-          )
-      }
+    if (refresh) {
+      const byIndex = new Map(previous.map((r) => [r.index, r]))
+      const origin = sources ?? previous
+      rows.forEach((row, i) => keepChoice(row, byIndex.get(origin[i]?.index)))
+      // Refresh renumbers rows after removals. A manually edited list no longer
+      // represents the uploaded cells, even when its product names are unchanged.
+      const sheet = s.sourceSheet
+      if (!sources && sheet)
+        sourceSheet = { ...sheet, rows: previous.map((row) => sheet.rows[row.index]) }
+    }
     const products = new Map(s.products.map((p) => [productKey(p), p]))
     for (const r of rows) for (const p of r.offers) products.set(productKey(p), identity(p))
     patch({
       rows,
+      sourceSheet,
       selection: [],
       title,
       modal: null,
@@ -145,25 +190,55 @@ export function createModel(request = rpc) {
     if (filter.page > 1 && history.list.length === 0) return orders({ ...filter, page: 1 })
     patch({ history, historyFilter: filter, orderPick: [] })
   }
-  async function connect(url, token) {
-    const { cart, pending, ...connection } = await call('connect', { url, token })
-    patch({ ...initial(connection), cart, info: { pending }, busy: s.busy })
+  async function connected({ cart, pending, ...connection }, retain) {
+    const resume = !s.connection.session && s.modal?.type === 'config' ? s.modal.resumeModal : null
+    const saved = remember(retain ? connection.session : null)
+    connection.retained = retain && saved
+    patch({ ...initial(connection), tab: s.tab, modal: resume ?? null, cart, info: { pending }, busy: s.busy })
     await orders()
+    if (retain && !saved) notify('已连接。浏览器不允许记住连接，刷新后需重新配置。')
+  }
+  async function connect(url, token, retain = false) {
+    await connected(await call('connect', { url, token }), retain)
+  }
+  function restore() {
+    if (s.connection.session || s.busy) return
+    let session
+    try {
+      session = storage?.getItem(sessionKey)
+    } catch {
+      return
+    }
+    if (!session) return
+    return run('正在恢复连接', async () => {
+      try {
+        await connected(await request('resume', { session }), true)
+      } catch (e) {
+        if (e instanceof SessionError) remember(null)
+        throw e
+      }
+    })
   }
   async function disconnect() {
     try {
       await call('disconnect')
     } finally {
+      remember(null)
       patch(initial())
     }
   }
   function go(tab) {
-    if (s.busy || !s.connection.session) return
-    patch({ tab, modal: null, checkout: null, error: '', notice: '', orderPick: [], bulk: false })
-    if (tab === 'cart') run('读取购物车', () => reloadCart())
-    if (tab === 'history') run('查询采购历史', () => orders())
+    if (s.busy) return
+    patch({
+      tab, modal: null, checkout: null, error: '', notice: '', orderPick: [], bulk: false,
+      search: '', quotePage: s.search ? 1 : s.quotePage,
+    })
+    if (!s.connection.session) return
+    if (tab === 'cart') return run('读取购物车', () => reloadCart())
+    if (tab === 'history') return run('查询采购历史', () => orders())
   }
   function revise(index, change) {
+    if (change.choice >= 0) change = { ...change, previousOffer: undefined }
     patch({ rows: s.rows.map((row) => (row.index === index ? { ...row, ...change } : row)) })
   }
   async function add(plan) {
@@ -180,12 +255,14 @@ export function createModel(request = rpc) {
               String(p.cloud_product_id) === String(offer.cloud_product_id) &&
               Number(p.quantity) >= quantity &&
               productKey(p) === productKey(offer) &&
-              String(p.batch_code ?? '') === String(offer.batch_code ?? ''),
+              String(p.batch_code ?? '') === String(offer.batch_code ?? '') &&
+              expiry(p) === expiry(offer) &&
+              fen(p.price) === fen(offer.price),
           ),
       ),
     )
     if (result.truncated || !verified || (result.count != null && result.count !== items.length))
-      fail('购物车数量与加购请求可能不一致，请前往购物车核对')
+      fail('平台购物车与加购信息可能不一致，请核对商品、批次、价格和数量，勿重复加购')
     else notify('已加入购物车，共 ' + items.length + ' 项')
   }
   async function changeCart(p, qty) {
@@ -193,8 +270,15 @@ export function createModel(request = rpc) {
     const result = await call('quantity', { id: p.cloud_product_id, quantity: Number(qty) })
     patch({ modal: null })
     await reloadCart()
-    if (result.truncated || (result.quantity != null && result.quantity !== Number(qty)))
-      fail('数量已按平台库存调整，请核对')
+    const actual = s.cart
+      .flatMap((g) => g.goods)
+      .find((item) => String(item.cloud_product_id) === String(p.cloud_product_id))
+    if (
+      result.truncated ||
+      (result.quantity != null && result.quantity !== Number(qty)) ||
+      Number(actual?.quantity) !== Number(qty)
+    )
+      fail('购物车数量与填写的数量不一致，请核对平台库存和数量')
     else notify('已更新采购数量')
   }
   async function remove(ids) {
@@ -298,9 +382,12 @@ export function createModel(request = rpc) {
     fail,
     call,
     open,
+    requireConnection,
     query,
     go,
     connect,
+    restore,
+    setRetention,
     disconnect,
     revise,
     add,

@@ -1,7 +1,9 @@
 import { fen, money, expiry, subtotal } from '../shared/domain.js'
-import regions from './regions.json'
 const { useEffect, useRef, useState } = React
 const icons = {
+  'tab-quote': 'M4.5 6.5h15l-1.3 11.2a1.6 1.6 0 0 1-1.6 1.3H7.4a1.6 1.6 0 0 1-1.6-1.3zM8.6 6.5a3.4 3.4 0 0 1 6.8 0',
+  'tab-cart': 'M3 4.5h2.6l2.2 10.6h10.1l1.9-7.4H7.1M8.1 19.5a1.4 1.4 0 1 0 2.8 0 1.4 1.4 0 1 0-2.8 0M16.1 19.5a1.4 1.4 0 1 0 2.8 0 1.4 1.4 0 1 0-2.8 0',
+  'tab-history': 'M3.8 12a8.2 8.2 0 1 0 2.4-5.8M3.5 4.6v4h4M12 7.8V12l3 1.8',
   bag: 'M4 7h16l1 14H3L4 7ZM8 9V6a4 4 0 0 1 8 0v3M9 14l2 2 4-4',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   cart: 'M2 3h3l3 13h11l3-9H6M10 20a1 1 0 1 0-2 0 1 1 0 0 0 2 0Zm10 0a1 1 0 1 0-2 0 1 1 0 0 0 2 0Z',
@@ -77,6 +79,7 @@ export function Modal({ s, m, title, wide, children, footer }) {
     <dialog
       ref={ref}
       className={'yp-modal' + (wide ? ' wide' : '')}
+      data-view={s.modal?.type}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()
@@ -104,17 +107,18 @@ export function confirm(m, title, content, action, label = '确认', danger = fa
   m.open({ type: 'confirm', title, content, action, label, danger })
 }
 export function Thumb({ p }) {
-  const [failed, fail] = useState(false)
+  const [failed, fail] = useState('')
+  const src = String(p.image ?? '').trim().replace(/^\/\//, 'https://')
   const color = ['#2d8c86', '#3b72bc', '#d78b38', '#9466af', '#3393bd', '#628949'][
     Math.floor(Number(p.cloud_product_id || 0) / 10) % 6
   ]
-  return !failed && /^https:\/\//i.test(p.image) ? (
+  return failed !== src && /^https:\/\//i.test(src) ? (
     <img
       loading="lazy"
       referrerPolicy="no-referrer"
       className="yp-thumb"
-      src={p.image}
-      onError={() => fail(true)}
+      src={src}
+      onError={() => fail(src)}
       alt=""
     />
   ) : (
@@ -149,8 +153,10 @@ export function Product({ p }) {
     <div className="yp-product">
       <Thumb key={p.image} p={p} />
       <span>
-        <b title={p.product_name}>{p.product_name || p.standard_name || '—'}</b>
-        <small title={p.standard_name}>{p.standard_name || '—'}</small>
+        <b title={p.product_name || p.standard_name}>{p.product_name || p.standard_name || '—'}</b>
+        {p.standard_name && p.product_name && p.product_name !== p.standard_name && (
+          <small title={p.standard_name}>{p.standard_name}</small>
+        )}
       </span>
     </div>
   )
@@ -211,18 +217,18 @@ export function rowClick(fn) {
     if (!e.target.closest('button,input,select,label,a') && !window.getSelection()?.toString()) fn()
   }
 }
-export function Pager({ total, page, size = 20, go }) {
+export function Pager({ total, page, size = 20, go, disabled }) {
   const pages = Math.max(1, Math.ceil(total / size))
   return (
     <div className="yp-pager">
       <span>共 {total} 条</span>
-      <button disabled={page <= 1} onClick={() => go(page - 1)}>
+      <button disabled={disabled || page <= 1} onClick={() => go(page - 1)}>
         上一页
       </button>
       <span>
         {page} / {pages}
       </span>
-      <button disabled={page >= pages} onClick={() => go(page + 1)}>
+      <button disabled={disabled || page >= pages} onClick={() => go(page + 1)}>
         下一页
       </button>
     </div>
@@ -264,82 +270,5 @@ export function Items({ items }) {
         </tbody>
       </table>
     </div>
-  )
-}
-export function Address({ a }) {
-  if (!a || !Object.keys(a).length) return <small>暂无收货信息</small>
-  const province = regions.find((x) => x.value === Number(a.province_id))
-  const city = province?.children?.find((x) => x.value === Number(a.city_id))
-  const zone = city?.children?.find((x) => x.value === Number(a.zone_id))
-  const area = [a.province || province?.name, a.city || city?.name, a.zone || zone?.name]
-  return (
-    <span className="yp-address">
-      <b>
-        {a.collect_goods_company}　{a.name}　{a.mobile}
-      </b>
-      <small>{[...new Set(area), a.address].filter(Boolean).join(' ') || '—'}</small>
-    </span>
-  )
-}
-export function AddressForm({ s, m }) {
-  const [a, set] = useState(s.modal.address || {})
-  const select = (field, label, items = [], reset = {}) => (
-    <label>
-      {label}
-      <select
-        aria-label={label}
-        value={a[field] ?? ''}
-        onChange={(e) => set({ ...a, [field]: e.target.value, ...reset })}
-      >
-        <option value="">请选择</option>
-        {items.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-  const provinces = regions.find((x) => x.value === Number(a.province_id))
-  const city = provinces?.children?.find((x) => x.value === Number(a.city_id))
-  const input = (field, label) => (
-    <label>
-      {label}
-      <input
-        maxLength={200}
-        value={a[field] || ''}
-        onChange={(e) => set({ ...a, [field]: e.target.value })}
-      />
-    </label>
-  )
-  return (
-    <Modal
-      s={s}
-      m={m}
-      title={a.shipping_address_id ? '编辑收货地址' : '新增收货地址'}
-      footer={
-        <button
-          className="primary"
-          disabled={!!s.busy}
-          onClick={() => m.run('保存地址', () => m.saveAddress(a))}
-        >
-          确认保存到平台
-        </button>
-      }
-    >
-      <div className="yp-form">
-        {input('collect_goods_company', '收货单位')}
-        <div>
-          {input('name', '联系人')}
-          {input('mobile', '联系电话')}
-        </div>
-        <div>
-          {select('province_id', '省', regions, { city_id: '', zone_id: '' })}
-          {select('city_id', '市', provinces?.children, { zone_id: '' })}
-          {select('zone_id', '区县', city?.children)}
-        </div>
-        {input('address', '详细地址')}
-      </div>
-    </Modal>
   )
 }

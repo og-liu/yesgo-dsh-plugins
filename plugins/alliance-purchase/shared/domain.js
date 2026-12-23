@@ -93,6 +93,11 @@ export function planRow(line, records, index) {
   const choice = unique ? offers.findIndex((p) => p.exact && !unavailable(p)) : -1
   return { index, line, quantity: line.quantity, offers, choice }
 }
+export function quoteAmount(row) {
+  const offer = row.offers[row.choice]
+  const quantity = Math.min(row.quantity, stock(offer) ?? row.quantity)
+  return { offer, requested: Number(row.quantity), quantity, amount: fen(offer.price) * quantity }
+}
 export function addPlan(rows) {
   const ids = new Set()
   return rows.map((row) => {
@@ -103,8 +108,7 @@ export function addPlan(rows) {
     const id = Number(offer.cloud_product_id)
     check(!ids.has(id), '选中了重复货源，请先核对并合并采购数量')
     ids.add(id)
-    const qty = Number(row.quantity)
-    return { offer, requested: qty, quantity: Math.min(qty, stock(offer) ?? qty) }
+    return quoteAmount(row)
   })
 }
 export function subtotal(p) {
@@ -125,6 +129,14 @@ export function totals(items, plan = {}) {
   const blocked = plan.allow_below_min_purchase === false && (min === null || sum === null || sum < min)
   return { sum, fee, total, min, free, waived, blocked }
 }
+export function cartIssue(p, supplier) {
+  if (!validQty(p.quantity)) return '数量无效'
+  if (p.supplier_id != null && Number(p.supplier_id) !== Number(supplier)) return '供应商已变化'
+  const issue = unavailable({ ...p, supplier_id: supplier })
+  if (issue) return issue
+  const available = stock(p)
+  return available !== null && p.quantity > available ? '仅剩 ' + available + (p.unit || '') : ''
+}
 export function snapshot(group, ids) {
   const goods = group.goods.filter((p) => ids.includes(Number(p.cloud_product_id)))
   check(
@@ -139,13 +151,8 @@ export function snapshot(group, ids) {
   check(amounts.total !== null && Number.isSafeInteger(amounts.total), '价格或运费不完整，请刷新购物车后核对')
   const lines = goods
     .map((p) => {
-      check(
-        validQty(p.quantity) &&
-          (p.supplier_id == null || Number(p.supplier_id) === Number(group.supplier_id)) &&
-          !unavailable({ ...p, supplier_id: group.supplier_id }) &&
-          (stock(p) === null || p.quantity <= stock(p)),
-        '库存、效期、价格或商品信息已变化，请核对购物车',
-      )
+      const issue = cartIssue(p, group.supplier_id)
+      check(!issue, (p.product_name || p.standard_name || '商品') + ' ' + issue + '，请核对购物车')
       return [
         Number(p.cloud_product_id),
         productKey(p),

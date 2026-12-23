@@ -1,21 +1,23 @@
 import { createModel } from './model.js'
-import { Address, AddressForm, Button, Empty, ErrorNote, Icon, Items, Modal, confirm } from './ui.jsx'
-import { Choose, Manual, Quotes } from './quotes.jsx'
-import { Cart, Checkout, History } from './orders.jsx'
-import { download } from './files.js'
+import { Button, ErrorNote, Icon, Modal, confirm } from './ui.jsx'
+import { Choose, Manual, Missing, Quotes } from './quotes.jsx'
+import { Cart, Checkout, History, OrderDialog } from './orders.jsx'
 import css from './style.css'
+import quoteCss from './quotes.css'
+import orderCss from './orders.css'
 
 const id = '@yesgo-dsh/alliance-purchase'
-const { useRef, useSyncExternalStore } = React
+const { useEffect, useRef, useSyncExternalStore } = React
 function Config({ s, m }) {
   const url = useRef(),
-    key = useRef()
+    key = useRef(),
+    retain = useRef()
   const live = s.connection.mode === 'live'
   function connect() {
     m.run('正在连接', async () => {
       const token = key.current.value
       key.current.value = ''
-      await m.connect(url.current.value, token)
+      await m.connect(url.current.value, token, retain.current.checked)
     })
   }
   return (
@@ -24,48 +26,91 @@ function Config({ s, m }) {
       s={s}
       m={m}
       footer={
-        <button className="primary" disabled={!!s.busy} onClick={connect}>
-          连接调拨平台
+        <button className="primary" type="submit" form="yp-connect" disabled={!!s.busy}>
+          {live ? '切换连接' : '连接调拨平台'}
         </button>
       }
     >
-      <div className="yp-form">
-        <p>
-          {live
-            ? '更换连接后将清空当前报价，重新读取平台购物车和采购历史。'
-            : '请填写调拨平台的地址和 Token。连接时将读取购物车和近期采购记录。'}
-        </p>
+      <form
+        id="yp-connect"
+        className="yp-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          connect()
+        }}
+      >
+        {live ? (
+          <div className="yp-access">
+            <div>
+              <b>
+                {s.connection.write ? '可写入' : '只读'} · {new URL(s.connection.url).host}
+              </b>
+              <small>
+                {s.connection.write
+                  ? '可修改购物车、保存地址、提交订单。' +
+                    (s.connection.remove ? '可删除采购记录。' : '未开放采购记录删除权限。')
+                  : '可询价、查看购物车和订单。需要采购时，请联系管理员为此平台开通写入权限。'}
+              </small>
+            </div>
+            <button type="button" disabled={!!s.busy} onClick={() => m.run('正在断开', m.disconnect)}>
+              断开连接
+            </button>
+          </div>
+        ) : (
+          s.modal.required && (
+            <p role="status" className="yp-config-hint">
+              {s.modal.resumeModal
+                ? '手写清单已保留。请先连接调拨平台，再核对清单并生成报价表。'
+                : '请先连接调拨平台，再上传采购清单。'}
+            </p>
+          )
+        )}
+        {live && <small>如需切换账号，请重新填写。切换或断开连接会清空当前清单和报价。</small>}
         <label>
-          调拨平台地址
+          API 地址
           <input
             type="url"
+            required
             ref={url}
             defaultValue={s.connection.url || ''}
-            placeholder="https://..."
+            placeholder="https://"
+            spellCheck={false}
             autoComplete="off"
           />
         </label>
         <label>
-          接口 Token
-          <input ref={key} type="password" placeholder="仅保留在当前服务进程中" autoComplete="new-password" />
+          Token
+          <input
+            ref={key}
+            type="password"
+            required
+            placeholder="粘贴 Token"
+            autoComplete="new-password"
+          />
+        </label>
+        <label className="yp-remember">
+          <input
+            type="checkbox"
+            ref={retain}
+            disabled={!!s.busy}
+            {...(live
+              ? { checked: s.connection.retained, onChange: (e) => m.setRetention(e.target.checked) }
+              : { defaultChecked: true })}
+          />
+          刷新此标签页自动恢复连接
         </label>
         <small>
-          请只连接可信的 HTTPS
-          服务。凭据将随旧版接口的查询参数发送到该地址。默认只读，写入权限由本机服务控制。
+          连接后会读取购物车和近期采购记录。刷新后需重新导入清单，重启 DSH 后需重新连接。
+          Token 仅保留在服务内存中，会随查询参数发送，请使用可信的 HTTPS 地址。
         </small>
-        {live && (
-          <button disabled={!!s.busy} onClick={() => m.run('正在断开', m.disconnect)}>
-            断开连接
-          </button>
-        )}
-      </div>
+      </form>
     </Modal>
   )
 }
 function Dialog({ s, m }) {
   const d = s.modal
   if (!d) return null
-  const View = { config: Config, manual: Manual, choose: Choose, address: AddressForm }[d.type]
+  const View = { config: Config, manual: Manual, choose: Choose, missing: Missing }[d.type]
   if (View) return <View s={s} m={m} />
   if (d.type === 'confirm')
     return (
@@ -87,24 +132,7 @@ function Dialog({ s, m }) {
         {d.content}
       </Modal>
     )
-  const detail = d.type === 'detail',
-    o = d.order
-  return (
-    <Modal s={s} m={m} title={detail ? '商品明细' : '收货信息'} wide={detail}>
-      <p>
-        {o.supplier_name}　{o.order_sn}
-      </p>
-      {detail ? (
-        o.goods.length ? (
-          <Items items={o.goods} />
-        ) : (
-          <small>订单未返回商品明细</small>
-        )
-      ) : (
-        <Address a={o.receiving_info} />
-      )}
-    </Modal>
-  )
+  return <OrderDialog s={s} m={m} />
 }
 function Pending({ s, m }) {
   const pending = s.info.pending
@@ -138,38 +166,48 @@ function Pending({ s, m }) {
 }
 export function Page({ m }) {
   const s = useSyncExternalStore(m.subscribe, m.get)
-  const live = s.connection.mode === 'live',
-    write = s.connection.write
+  useEffect(() => {
+    m.restore()
+  }, [m])
   const tabs = [
     ['quote', '联盟采购'],
     ['cart', '购物车', s.cart.reduce((n, g) => n + g.goods.length, 0)],
-    ['history', '采购历史', s.history?.total],
+    ['history', '采购历史', s.history?.total ?? s.history?.list?.length],
   ]
   const View = s.checkout ? Checkout : { quote: Quotes, cart: Cart, history: History }[s.tab]
   return (
     <div className="yp">
       <style>{css}</style>
+      <style>{quoteCss}</style>
+      <style>{orderCss}</style>
       <header className="yp-top">
         <div className="yp-mark">
           <Icon size={22} />
         </div>
-        <h2>联盟采购</h2>
-        {live && <span className={'yp-mode' + (write ? ' live' : '')}>{write ? '可写入' : '只读'}</span>}
-        <span className="grow" />
+        <div className="yp-heading">
+          <h2>联盟采购</h2>
+          <small>比价采购：上传采购清单、获取盟友报价、选购下单</small>
+        </div>
+        {s.connection.mode === 'live' && s.connection.write && (
+          <span className="yp-mode live" title={new URL(s.connection.url).host}>
+            可写入
+          </span>
+        )}
         <Button icon="settings" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
           接口配置
         </Button>
       </header>
-      <nav>
+      <nav aria-label="联盟采购">
         {tabs.map(([k, label, n]) => (
           <button
             key={k}
             aria-current={k === s.tab ? 'page' : undefined}
-            disabled={!live || !!s.busy}
+            disabled={!!s.busy}
             onClick={() => m.go(k)}
           >
+            <Icon name={'tab-' + k} size={18} />
             {label}
-            {n > 0 && <span className={k === 'cart' ? 'cart' : ''}>{n}</span>}
+            {n > 0 && <span aria-live="polite" className={k === 'cart' ? 'cart' : ''}>{n}</span>}
           </button>
         ))}
         <span className="grow" />
@@ -177,23 +215,7 @@ export function Page({ m }) {
       </nav>
       <Pending s={s} m={m} />
       {!s.modal && <ErrorNote s={s} m={m} />}
-      {live ? (
-        <View s={s} m={m} key={s.connection.session} />
-      ) : (
-        <section className="yp-pane">
-          <Empty icon="settings" title="连接调拨平台">
-            <small>填写接口地址和 Token 后，即可询价、查看购物车和采购历史。</small>
-            <div className="yp-inline">
-              <button className="primary" disabled={!!s.busy} onClick={() => m.open({ type: 'config' })}>
-                配置接口
-              </button>
-              <Button icon="download" onClick={download}>
-                下载空白模板
-              </Button>
-            </div>
-          </Empty>
-        </section>
-      )}
+      <View s={s} m={m} key={s.connection.session} />
       {s.notice && (
         <div className="yp-toast" role="status">
           {s.notice}
@@ -204,7 +226,13 @@ export function Page({ m }) {
   )
 }
 function apply(ctx) {
-  const m = createModel()
+  let storage
+  try {
+    storage = window.sessionStorage
+  } catch {
+    // Some WebViews block session storage. Manual connection remains available.
+  }
+  const m = createModel(undefined, storage)
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: id }, () => <Page m={m} />))
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id, order: 6, label: () => '联盟采购' }, () => (
